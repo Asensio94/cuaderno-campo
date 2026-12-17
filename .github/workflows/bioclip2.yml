@@ -1,0 +1,30 @@
+name: Ensayo de BioCLIP 2
+on:
+  push:
+    branches: [experimental/bioclip2]
+    paths:
+      - '.github/workflows/bioclip2.yml'
+      - 'trabajadores/ensayo_bioclip2.py'
+      - 'trabajadores/bioclip2.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ensayo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install pytest
+      - run: python -m pytest -q pruebas/test_bioclip2.py
+      - run: python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m pip install pybioclip==2.1.6
+      - run: python -u -m trabajadores.ensayo_bioclip2 --ejemplos
+        env:
+          HF_HUB_DISABLE_XET: "1"
+          HF_HUB_DISABLE_TELEMETRY: "1"
