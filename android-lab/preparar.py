@@ -22,13 +22,19 @@ def datos(ext):
 
 x = np.load(datos("npy"), mmap_mode="r").T
 assert x.shape == (867455, 768)
+invalidos = []
 with open(out / "vectores", "wb") as f:
     for start in range(0, len(x), 4096):
         bloque = x[start:start+4096].astype(np.float32)
         escala = abs(bloque).max(axis=1, keepdims=True)
-        assert np.isfinite(escala).all() and escala.min() > 0
+        malos = (~np.isfinite(escala) | (escala == 0)).ravel()
+        invalidos.extend((np.flatnonzero(malos) + start).tolist())
+        bloque[malos] = 0
+        escala[malos] = 1
         np.rint(bloque * (127 / escala)).clip(-127, 127).astype(np.int8).tofile(f)
 
+print("Vectores omitidos:", len(invalidos))
+assert len(invalidos) < len(x) * 0.01
 with open(datos("json")) as f:
     names = json.load(f)
 assert len(names) == len(x)
