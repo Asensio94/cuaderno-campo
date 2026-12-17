@@ -38,15 +38,22 @@ def ejemplos(base):
     for pagina, grupo, especie, familia in EJEMPLOS:
         try:
             html = descargar("https://en.wikipedia.org/wiki/" + pagina).decode()
-            enlace = re.search(r'<meta property="og:image" content="([^"]+)"', html)
-            if not enlace:
-                raise ValueError("sin imagen de portada")
-            url = unescape(enlace[1])
-            if not url.startswith("https://upload.wikimedia.org/"):
-                raise ValueError("fuente inesperada")
-            ruta = base / pagina
-            ruta.write_bytes(descargar(url))
-            yield ruta, grupo, especie, familia, url
+            enlaces = re.findall(
+                r'<img [^>]*?src="(?:https:)?(//upload\.wikimedia\.org/wikipedia/commons/'
+                r'[^"]+?\.(?:jpe?g|png)(?:\?[^"]*)?)"', html, re.I)
+            for enlace in enlaces:
+                url = "https:" + unescape(enlace).split("?")[0]
+                if re.search(r'(?:icon|logo|flag_of|\.svg|_map\.|_range\.)', url, re.I):
+                    continue
+                if "/thumb/" in url:
+                    url = url.replace("/thumb/", "/").rsplit("/", 1)[0]
+                print(pagina, url, file=sys.stderr)
+                ruta = base / pagina
+                ruta.write_bytes(descargar(url))
+                yield ruta, grupo, especie, familia, url
+                break
+            else:
+                raise ValueError("sin fotografía")
         except (OSError, ValueError) as error:
             print(pagina, error, file=sys.stderr)
         time.sleep(1)
