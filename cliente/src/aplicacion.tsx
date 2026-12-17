@@ -282,6 +282,7 @@ function Hipotesis({
   };
 
   const quien = (i: Identificacion) =>
+    i.por === 'BioCLIP 2' && i.modeloVersion ? `BioCLIP 2 · puntuación ${i.confianza?.toFixed(4) ?? "—"}` :
     i.modeloVersion ? `${i.por} ${i.modeloVersion} · ${porcentaje(i.confianza)}` : i.por;
 
   return (
@@ -295,7 +296,7 @@ function Hipotesis({
           <ul>
             {o.identificaciones.map((i) => (
               <li key={i.id} className={`hipotesis-fila ${i.estado}`}>
-                <span className="hipotesis-texto">
+                <div className="hipotesis-texto">
                   <strong>
                     {i.calificador && `${i.calificador} `}
                     <i>{i.cientifico ?? i.literal}</i>
@@ -304,7 +305,23 @@ function Hipotesis({
                     <span className="tenue">{i.literal}</span>
                   )}
                   <span className="tenue menudo">{quien(i)}</span>
-                </span>
+                  {i.por === 'BioCLIP 2' && i.modeloVersion && (
+                    <details className="menudo">
+                      <summary>Revisar propuesta</summary>
+                      <p>
+                        La puntuación corresponde a la especie que evaluó el modelo.
+                        No indica la probabilidad de acierto. En hongos se muestra el género
+                        y en insectos el género o la familia.
+                      </p>
+                      {i.topK?.slice(1).map((opcion, indice) => (
+                        <p key={indice}>
+                          <i>{opcion.etiqueta}</i> · {opcion.confianza.toFixed(4)}
+                        </p>
+                      ))}
+                      <span className="tenue">{i.modeloVersion}</span>
+                    </details>
+                  )}
+                </div>
                 {i.estado === 'rejected' ? (
                   <span className="etiqueta mal">Rechazada</span>
                 ) : (
