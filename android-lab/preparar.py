@@ -34,7 +34,8 @@ with open(out / "vectores", "wb") as f:
         np.rint(bloque * (127 / escala)).clip(-127, 127).astype(np.int8).tofile(f)
 
 print("Vectores omitidos:", len(invalidos))
-assert len(invalidos) < len(x) * 0.01
+assert len(invalidos) == 15487  # Revisión fija de TreeOfLife-200M
+print("Ejemplos de columnas excluidas", invalidos[:5])
 with open(datos("json")) as f:
     names = json.load(f)
 assert len(names) == len(x)
