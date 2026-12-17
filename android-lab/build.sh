@@ -14,7 +14,7 @@ cat > AndroidManifest.xml <<'XML'
  </activity></application>
 </manifest>
 XML
-javac -source 11 -target 11 -cp "$jar:classes.jar" -d classes Campo.java
+javac -source 11 -target 11 -cp "$jar:classes.jar" -d classes Campo.java Buscar.java
 d8 --min-api 33 --lib "$jar" classes.jar classes/es/cuaderno/pixel/*.class
 aapt2 link -I "$jar" --manifest AndroidManifest.xml -o base.apk
 zip -q -0 -r base.apk classes.dex lib assets
