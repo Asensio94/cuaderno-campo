@@ -23,6 +23,7 @@ final class Buscar {
                 dot += b*v[j];
                 n += b*b;
             }
+            if (n==0) continue;
             float sim = (float)(dot / Math.sqrt(n * norma));
             int k = ids.length-1;
             if (sim <= top[k]) continue;
