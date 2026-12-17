@@ -2,7 +2,7 @@ name: Android BioCLIP
 on:
   push:
     branches: [experimental/bioclip2]
-    paths: ['android/**', '.github/workflows/android.yml']
+    paths: ['android-lab/**', '.github/workflows/android.yml']
 permissions:
   contents: read
 jobs:
@@ -15,18 +15,16 @@ jobs:
           persist-credentials: false
       - run: pip install huggingface_hub numpy onnxruntime pillow
       - run: |
-          python -u - <<'PY'
-          from huggingface_hub import HfApi, hf_hub_download
-          import json, numpy as np
-          m='chichama/bioclip-2-onnx-int8'
-          d='imageomics/TreeOfLife-200M'
-          print(HfApi().model_info(m).sha,HfApi().list_repo_files(m))
-          print(open(hf_hub_download(m,'preprocess.json')).read()[:600])
-          print(HfApi().dataset_info(d).sha)
-          for ext in ['json','npy']:
-              path=hf_hub_download(d,'embeddings/txt_emb_species.'+ext,repo_type='dataset')
-              if ext=='json': print(open(path).read(500))
-              else: print(np.load(path,mmap_mode='r').shape)
-          PY
+          cd android-lab
+          javac -d . Buscar.java
+          python -u preparar.py
+          java es.cuaderno.pixel.Buscar
+          bash build.sh
         env:
           HF_HUB_DISABLE_XET: "1"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Campo-Pixel
+          path: android-lab/Campo.apk
+          compression-level: 0
+          retention-days: 14
