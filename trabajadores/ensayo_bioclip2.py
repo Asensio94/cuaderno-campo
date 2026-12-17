@@ -8,7 +8,7 @@ import time
 from html import unescape
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from urllib.parse import quote, unquote
+from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
 from trabajadores.bioclip2 import candidato, clasificador
@@ -39,21 +39,16 @@ def ejemplos(base):
     for pagina, grupo, especie, familia in EJEMPLOS:
         try:
             html = descargar("https://en.wikipedia.org/wiki/" + pagina).decode()
-            enlaces = re.findall(r'href="(?:/wiki/|\./)File:([^"#?]+\.(?:jpe?g|png))"', html, re.I)
-            for enlace in enlaces:
-                nombre = unquote(unescape(enlace)).replace(" ", "_")
-                if re.search(r'(?:icon|logo|flag_of|\.svg|_map\.|_range\.)', nombre, re.I):
-                    continue
-                clave = hashlib.md5(nombre.encode(), usedforsecurity=False).hexdigest()
-                url = ("https://upload.wikimedia.org/wikipedia/commons/"
-                       f"{clave[0]}/{clave[:2]}/{quote(nombre)}")
-                print(pagina, url, file=sys.stderr)
-                ruta = base / pagina
-                ruta.write_bytes(descargar(url))
-                yield ruta, grupo, especie, familia, url
-                break
-            else:
-                raise ValueError("sin fotografía")
+            meta = re.search(r'<meta property="og:image" content="([^"]+)"', html)
+            if not meta:
+                raise ValueError("sin portada")
+            url = unescape(meta[1]).split("?")[0]
+            print(pagina, url, file=sys.stderr)
+            if urlsplit(url).hostname not in ("upload.wikimedia.org", "thumb.wikimedia.org"):
+                raise ValueError("fuente inesperada")
+            ruta = base / pagina
+            ruta.write_bytes(descargar(url))
+            yield ruta, grupo, especie, familia, url
         except (OSError, ValueError) as error:
             print(pagina, error, file=sys.stderr)
         time.sleep(1)
