@@ -55,6 +55,12 @@ npx supabase link --project-ref <ref>
 npx supabase db push
 ```
 
+En el proyecto «Cuaderno de Campo» (`fwvqapmzuvgiintbxglp`) está aplicada la primera
+migración. **Falta `20261221000001_sesion_viva.sql`**, que hace inmediata la revocación de una
+sesión: sin ella, un teléfono perdido sigue leyendo hasta una hora después de «Cerrar la sesión
+en los demás aparatos». Se aplica con `npx supabase db push --dry-run` (debe listar solo esa) y
+`npx supabase db push`. No cambia datos.
+
 `db push` aplica las migraciones de `supabase/migrations/`. Crea las tablas, las reglas de
 acceso, las funciones y el cubo privado `medios` (25 MiB por archivo; solo JPEG, PNG, WebP y WAV).
 

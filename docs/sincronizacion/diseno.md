@@ -131,8 +131,14 @@ cuadernos nunca comparten almacén. Cambiar de cuaderno recarga la aplicación.
 - Dos cuentas no pueden abrir el mismo cuaderno compartido en el mismo navegador: la segunda
   recibe un aviso y tiene que usar otro navegador u otro perfil.
 - Quien conozca el identificador de un cuaderno que aún no está en la nube puede crearlo a su
-  nombre e impedir que su dueña lo active. El identificador es aleatorio y solo viaja en las
-  copias.
+  nombre e impedir que su dueña lo active. **Aceptado**: el identificador es aleatorio
+  (122 bits) y solo sale del aparato dentro de una copia, y quien tiene la copia ya tiene todo
+  el cuaderno. La aplicación lo dice al activar y no sube nada.
+- La cuota se comprueba antes de conocer el tamaño del archivo: el exceso máximo es un archivo
+  (25 MiB sobre 500 MB). **Aceptado**.
+- Revocar una sesión («Cerrar la sesión en los demás aparatos») corta el acceso a la base y a
+  los archivos en la siguiente petición (migración `sesion_viva`). Lo que ese aparato ya había
+  bajado sigue en él: la revocación no borra a distancia.
 - La sincronización corre con la aplicación abierta; no hay sincronización en segundo plano.
 - Una foto en HEIC no sube.
 
