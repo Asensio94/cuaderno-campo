@@ -38,12 +38,14 @@
   },
   "auth": {
     "enabled": true,
-    // Direcciones de retorno. En el proyecto gestionado se sustituyen por el dominio de la
-    // aplicación (despliegue.md §3); aquí, los dos orígenes del ensayo de mudanza.
-    "site_url": "http://localhost:5173/cuaderno-campo/",
+    // Direcciones de retorno. La entrada es por código tecleado, así que ningún correo lleva
+    // a ellas; se fijan igualmente a la dirección de la aplicación para que nada apunte a otro
+    // sitio. Al mudarse de dominio se cambian aquí el mismo día (docs/mudanza.md). Las de
+    // localhost son las del desarrollo y el ensayo de mudanza.
+    "site_url": "https://asensio94.github.io/cuaderno-campo/",
     "additional_redirect_urls": [
-      "http://localhost:5173/cuaderno-campo/",
-      "http://127.0.0.1:5174/cuaderno-campo/"
+      "https://asensio94.github.io/cuaderno-campo/",
+      "http://localhost:5173/cuaderno-campo/"
     ],
     "jwt_expiry": 3600,
     "enable_refresh_token_rotation": true,
@@ -62,10 +64,9 @@
     },
     "email": {
       "enabled": true,
-      "enable_signup": false,
       "double_confirm_changes": true,
       "enable_confirmations": true,
-      "max_frequency": "30s",
+      "max_frequency": "60s",
       // Ocho cifras: con seis, probar códigos desde muchas direcciones contra un correo conocido
       // deja de ser impensable.
       "otp_length": 8,

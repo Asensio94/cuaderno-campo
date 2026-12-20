@@ -181,8 +181,10 @@ function Entrar({ hacer, ocupado }: { hacer: Hacer; ocupado: boolean }) {
       ) : (
         <>
           <p className="tenue">
-            Si ese correo tiene cuenta, le ha llegado un código de ocho cifras. Caduca en diez
-            minutos. Las cuentas son por invitación: si no te llega, pide el alta.
+            Si ese correo tiene cuenta, le ha llegado un mensaje. Si trae un código de ocho
+            cifras, tecléalo aquí. Si trae un enlace, ábrelo <strong>en este mismo navegador</strong> y
+            vuelve a esta pantalla. Caduca en diez minutos. Las cuentas son por invitación: si no
+            te llega, pide el alta.
           </p>
           <label className="campo">
             <span>Código</span>

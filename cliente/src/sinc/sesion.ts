@@ -71,8 +71,10 @@ export function supabase(): Promise<SupabaseClient> {
       auth: {
         persistSession: true,
         autoRefreshToken: true,
-        // La entrada es por código tecleado, no por enlace: no hay nada que leer de la URL.
-        detectSessionInUrl: false,
+        // La entrada preferida es el código tecleado. Pero el correo de serie de Supabase, en el
+        // plan gratuito, no deja poner plantilla propia y manda un enlace: al abrirlo en este
+        // mismo navegador vuelve aquí con la sesión en la dirección, y hay que leerla.
+        detectSessionInUrl: true,
         storageKey: 'cdc.sesion',
       },
     }),
@@ -92,7 +94,8 @@ export async function pedirCodigo(correo: string): Promise<void> {
   const sb = await supabase();
   const { error } = await sb.auth.signInWithOtp({
     email: correo.trim().toLowerCase(),
-    options: { shouldCreateUser: false },
+    // A dónde vuelve el enlace del correo, si el correo trae enlace: a esta misma aplicación.
+    options: { shouldCreateUser: false, emailRedirectTo: new URL(import.meta.env.BASE_URL, location.origin).href },
   });
   if (error && !/signups? not allowed|not found|invalid/i.test(error.message)) {
     throw new Error(/rate|seconds|security purposes/i.test(error.message) ? 'Espera medio minuto antes de pedir otro código.' : error.message);

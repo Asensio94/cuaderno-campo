@@ -84,10 +84,22 @@ otro código. Si pierde el correo, el titular cambia la dirección de la cuenta 
 
 ### 4. Correo
 
-El correo de serie de Supabase limita los envíos a unos pocos por hora y es solo para pruebas.
-Para uso real hay que configurar un servidor propio en Authentication → SMTP Settings. Es una
-decisión pendiente (qué proveedor), y hasta entonces dos personas entrando a la vez pueden
-quedarse sin código.
+**El plan gratuito con el correo de serie no deja cambiar las plantillas.** Comprobado el
+20-12-2026 al subir la configuración: `config push` falla entero con «Email template
+modification is not available for free tier projects using the default email provider». Dos
+consecuencias:
+
+- Hasta que haya un servidor de correo propio (Authentication → SMTP Settings), la
+  configuración se sube **sin el bloque `auth.email.template`**. El bloque se queda en
+  `config.jsonc` porque la pila local lo necesita; para subir, se copia el fichero sin él a una
+  carpeta aparte y se usa `npx supabase config push --workdir <carpeta>`.
+- El correo de acceso es el de serie, en inglés y **con un enlace en vez de un código**. La
+  aplicación acepta las dos cosas: el enlace, abierto en el mismo navegador, vuelve a la
+  aplicación con la sesión. En un teléfono con la aplicación instalada el enlace se abre en
+  Chrome, que comparte almacén con ella; **sin ensayar**.
+
+El correo de serie limita además los envíos a unos pocos por hora (cifra sin comprobar) y es
+solo para pruebas. Elegir proveedor es una decisión pendiente.
 
 ### 5. Construir la aplicación
 
