@@ -75,6 +75,7 @@ let enCurso: Promise<Estado> | null = null;
 
 const MENSAJES: Record<string, string> = {
   permiso: 'La nube ha dicho que no: tu acceso a este cuaderno ha cambiado o la sesión ha caducado.',
+  ajeno: 'Hay un archivo que adjuntó otra cuenta; lo sube ella.',
   cuota: 'El cuaderno ha llegado a su tope de almacenamiento en la nube. Lo apuntado sigue en este aparato.',
   red: 'Sin conexión con la nube. Se reintentará sola.',
   hueco: 'La nube y este aparato no cuadran; se reintentará.',
@@ -120,6 +121,8 @@ async function ciclo(): Promise<Estado> {
     if (rol !== v.rol) guardarVinculo({ ...v, rol: rol as Rol });
 
     const usuario = s.user.id;
+    // Un ciclo lanzado antes de que `arrancar` termine: la sesión vigente es esta.
+    sesionVigente ??= usuario;
     const resultado = await sincronizar(local, r, {
       cuaderno,
       miDispositivo: dispositivo,
@@ -231,7 +234,11 @@ async function traer(cuaderno: string, hash: string, clase: 'mini' | 'original',
 
 async function bajarMiniaturas(cuaderno: string): Promise<void> {
   const r = await remoto();
-  const minis = (await r.objetos(cuaderno)).filter((o) => o.clase === 'mini');
+  // Solo las de medios que siguen adjuntos: la de una foto retirada no se trae.
+  const vivos = new Set(
+    (await almacen.filas('proy_medio')).filter((m) => m['cdc:desadjuntado'] !== true).map((m) => String(m['cdc:hashSha256'])),
+  );
+  const minis = (await r.objetos(cuaderno)).filter((o) => o.clase === 'mini' && vivos.has(o.hash));
   for (const o of minis) {
     if ((await leer(o.hash)) !== null || (await enCache('mini', o.hash)) !== null) continue;
     await traer(cuaderno, o.hash, 'mini', o.sha256_subido).catch(() => null);

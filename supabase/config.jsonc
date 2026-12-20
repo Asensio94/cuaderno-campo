@@ -66,7 +66,9 @@
       "double_confirm_changes": true,
       "enable_confirmations": true,
       "max_frequency": "30s",
-      "otp_length": 6,
+      // Ocho cifras: con seis, probar códigos desde muchas direcciones contra un correo conocido
+      // deja de ser impensable.
+      "otp_length": 8,
       // Diez minutos: un código de un solo uso que se teclea, no un enlace que se guarda.
       "otp_expiry": 600,
       // El correo lleva un código para teclear, no un enlace: la aplicación instalada no recibe

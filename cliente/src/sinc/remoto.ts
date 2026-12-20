@@ -38,6 +38,7 @@ export function clasificar(error: unknown): ErrorRemoto {
     return new ErrorRemoto('hueco', mensaje);
   }
   if (e.code === '53400') return new ErrorRemoto('cuota', mensaje);
+  if (/no lo adjuntaste tú/.test(mensaje)) return new ErrorRemoto('ajeno', mensaje);
   if (e.code === '42501' || e.code === 'PGRST301' || estado === 401 || estado === 403) {
     return new ErrorRemoto('permiso', mensaje);
   }
@@ -72,18 +73,19 @@ export function remotoSupabase(sb: SupabaseClient, urlProyecto: string, clave: s
     return respuesta.data as T;
   }
 
-  /** Tras un 403 de Storage: ¿me han quitado el permiso o se ha llenado el cuaderno? Las dos
-   * cosas las devuelve la misma política; preguntar el papel las separa. */
-  async function permisoOCuota(cuaderno: string, mensaje: string): Promise<ErrorRemoto> {
+  /** Tras un «no» de Storage a una subida. La misma política dice que no por tres motivos y
+   * hay que separarlos: ya no tengo papel para escribir, el medio lo adjuntó otra cuenta (solo
+   * ella sube su archivo), o el cuaderno ha llegado a su tope. */
+  async function porQueNo(cuaderno: string, hash: string, mensaje: string): Promise<ErrorRemoto> {
     try {
       const rol = await rpc<string | null>('rol_en', { p_cuaderno: cuaderno });
-      if (rol === 'propietario' || rol === 'editor') {
-        return new ErrorRemoto('cuota', 'el cuaderno ha llegado a su tope de almacenamiento en la nube');
-      }
+      if (rol !== 'propietario' && rol !== 'editor') return new ErrorRemoto('permiso', mensaje);
+      const mio = await rpc<boolean>('adjunto_mio', { p_cuaderno: cuaderno, p_hash: hash });
+      if (!mio) return new ErrorRemoto('ajeno', 'ese medio lo adjuntó otra cuenta');
+      return new ErrorRemoto('cuota', 'el cuaderno ha llegado a su tope de almacenamiento en la nube');
     } catch {
-      /* si ni eso responde, se queda en permiso */
+      return new ErrorRemoto('permiso', mensaje);
     }
-    return new ErrorRemoto('permiso', mensaje);
   }
 
   async function subirPorTus(nombre: string, a: ArchivoPreparado): Promise<void> {
@@ -157,33 +159,66 @@ export function remotoSupabase(sb: SupabaseClient, urlProyecto: string, clave: s
       }
     },
 
-    async subirArchivo(cuaderno, hash, clase, a): Promise<void> {
+    async subirArchivo(cuaderno, hash, clase, a): Promise<ArchivoPreparado> {
       const nombre = ruta(cuaderno, clase, hash);
       try {
-        if (a.bytes.length >= UMBRAL_TUS) {
-          await subirPorTus(nombre, a);
-          return;
+        if (a.bytes.length >= UMBRAL_TUS) await subirPorTus(nombre, a);
+        else {
+          const { error } = await sb.storage
+            .from(CUBO)
+            .upload(nombre, new Blob([new Uint8Array(a.bytes)], { type: a.formato }), { contentType: a.formato, upsert: false });
+          if (error) throw error;
         }
-        const { error } = await sb.storage
-          .from(CUBO)
-          .upload(nombre, new Blob([new Uint8Array(a.bytes)], { type: a.formato }), { contentType: a.formato, upsert: false });
-        if (error) throw error;
+        return a;
       } catch (error) {
         const e = error as ErrorPg & { originalResponse?: { getStatus(): number } };
         const mensaje = e.message ?? String(error);
         const estado = Number(e.status ?? e.statusCode ?? e.originalResponse?.getStatus?.() ?? 0);
-        // Ya estaba: una subida anterior llegó y no nos enteramos. Es éxito.
-        if (estado === 409 || /already exists|Duplicate/i.test(mensaje)) return;
+        if (estado === 409 || /already exists|Duplicate/i.test(mensaje)) {
+          // Ya había un archivo con ese nombre: una subida anterior que llegó sin que nos
+          // enterásemos. No se puede pisar, así que lo que se anota es lo que hay: se baja y se
+          // devuelve, para que el tamaño y la huella que se registren sean los de verdad. Solo
+          // puede haberlo puesto esta misma cuenta (el servidor no deja subir el archivo de un
+          // medio a quien no lo adjuntó), aunque sus bytes no sean idénticos a los de ahora
+          // —una miniatura hecha en otro navegador, por ejemplo.
+          const { data, error: fallo } = await sb.storage.from(CUBO).download(nombre);
+          if (fallo || !data) throw clasificar(fallo ?? new Error('el archivo existe y no se deja leer'));
+          return { bytes: new Uint8Array(await data.arrayBuffer()), formato: a.formato, saneado: a.saneado };
+        }
         if (estado === 413 || /exceeded the maximum|too large/i.test(mensaje)) {
           throw new ErrorRemoto('otro', 'el archivo pasa del tamaño que admite el cubo');
         }
-        if (estado === 403 || estado === 400 || /row-level security|Unauthorized/i.test(mensaje)) {
-          const c = clasificar(error);
-          if (c.clase === 'permiso' || estado === 403 || /row-level security/i.test(mensaje)) throw await permisoOCuota(cuaderno, mensaje);
-          throw c;
-        }
+        if (estado === 403 || /row-level security|Unauthorized/i.test(mensaje)) throw await porQueNo(cuaderno, hash, mensaje);
         throw clasificar(error);
       }
+    },
+
+    async sinRedactar(cuaderno) {
+      const { data: sesion } = await sb.auth.getSession();
+      const yo = sesion.session?.user.id;
+      if (!yo) return [];
+      const salida: { suceso_id: string; dispositivo_id: string; sujeto_id: string; seq: number }[] = [];
+      for (let desde = 0; ; desde += 1000) {
+        const { data, error } = await sb
+          .from('suceso')
+          .select('suceso_id,dispositivo_id,sujeto_id,seq')
+          .eq('cuaderno_id', cuaderno)
+          .eq('autor', yo)
+          .eq('redactado', false)
+          .in('tipo', ['ocurrencia.registrada', 'ocurrencia.enmendada'])
+          .order('suceso_id')
+          .range(desde, desde + 999);
+        if (error) throw clasificar(error);
+        salida.push(...(data ?? []).map((f) => ({ suceso_id: f.suceso_id as string, dispositivo_id: f.dispositivo_id as string, sujeto_id: f.sujeto_id as string, seq: Number(f.seq) })));
+        if (!data || data.length < 1000) return salida;
+      }
+    },
+
+    async retirarArchivo(cuaderno, hash): Promise<void> {
+      const rutas = [ruta(cuaderno, 'original', hash), ruta(cuaderno, 'mini', hash)];
+      const { error } = await sb.storage.from(CUBO).remove(rutas);
+      if (error) throw clasificar(error);
+      await rpc('olvidar_objeto', { p_cuaderno: cuaderno, p_hash: hash });
     },
 
     registrarObjeto: (cuaderno, hash, clase, sha256, a) =>

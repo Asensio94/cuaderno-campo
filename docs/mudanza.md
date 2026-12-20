@@ -47,9 +47,11 @@ Al decir «ya lo tengo en la dirección nueva», el aviso se recoge y **no se bo
   entra en el registro pero no se mezcla ni se enseña, porque el aparato ya es de otro
   cuaderno. Hay que restaurar en un navegador sin cuaderno. Es el único caso que pide cuidado.
 - **Vuelta atrás**: no hay nada que deshacer. La dirección antigua nunca se tocó.
-- **Con sincronización**: mudarse es más simple. En la dirección nueva se entra con la cuenta y
-  se abre el cuaderno de la nube. Llega sin los metadatos de las fotos y con las posiciones
-  sensibles generalizadas, así que la copia sigue siendo la vía que lo lleva todo.
+- **Con sincronización**: en la dirección nueva se puede entrar con la cuenta y abrir el
+  cuaderno de la nube, pero llega sin los metadatos de las fotos y con las posiciones sensibles
+  generalizadas. Para llevarlo todo: **restaurar la copia primero y vincular después**. Al
+  revés no funciona: un aparato que ya bajó el cuaderno de la nube rechaza la copia del
+  teléfono (docs/sincronizacion/diseno.md, límites).
 
 El aparato de la dirección nueva es, para el registro, un aparato nuevo: recibe su propio
 identificador. Los modelos, los mapas y las fichas no viajan en la copia: se vuelven a traer.

@@ -181,14 +181,14 @@ function Entrar({ hacer, ocupado }: { hacer: Hacer; ocupado: boolean }) {
       ) : (
         <>
           <p className="tenue">
-            Si ese correo tiene cuenta, le ha llegado un código de seis cifras. Caduca en diez
+            Si ese correo tiene cuenta, le ha llegado un código de ocho cifras. Caduca en diez
             minutos. Las cuentas son por invitación: si no te llega, pide el alta.
           </p>
           <label className="campo">
             <span>Código</span>
-            <input inputMode="numeric" autoComplete="one-time-code" value={codigo} onChange={(e) => setCodigo(e.target.value)} placeholder="000000" maxLength={8} />
+            <input inputMode="numeric" autoComplete="one-time-code" value={codigo} onChange={(e) => setCodigo(e.target.value)} placeholder="00000000" maxLength={10} />
           </label>
-          <button type="button" className="principal" disabled={ocupado || codigo.replace(/\D/g, '').length < 6} onClick={() => void hacer(() => canjearCodigo(correo, codigo))}>
+          <button type="button" className="principal" disabled={ocupado || codigo.replace(/\D/g, '').length < 8} onClick={() => void hacer(() => canjearCodigo(correo, codigo))}>
             Entrar
           </button>
           <button type="button" className="enlace" disabled={ocupado} onClick={() => { setPedido(false); setCodigo(''); }}>

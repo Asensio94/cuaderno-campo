@@ -51,7 +51,7 @@ export async function loQueSubiria(): Promise<{ sucesos: number; medios: number;
     const { data } = await sb.rpc('cursores', { p_cuaderno: v.cuaderno });
     cursores = ((data ?? []) as Cursor[]).map((c) => ({ ...c, seq: Number(c.seq) }));
   }
-  return pendiente(almacenLocal(), cursores);
+  return pendiente(almacenLocal(), cursores, cuadernoId() ?? undefined);
 }
 
 /** Activa la sincronización del cuaderno abierto: lo crea en la nube a nombre de esta cuenta
@@ -122,9 +122,18 @@ export async function abrirAqui(c: CuadernoNube, observador: string): Promise<vo
     return;
   }
   if (cuadernoId() === c.cuaderno_id) {
+    const actual = vinculo();
+    if (actual && actual.usuario !== s.user.id) throw new ErrorNube(`Este cuaderno está vinculado a ${actual.correo} en este aparato.`);
     guardarVinculo(nuevoVinculo);
     await sincronizarAhora();
     return;
+  }
+  // Ese cuaderno ya está abierto en este navegador por otra cuenta: su almacén y su identidad
+  // de aparato son de ella. Entrar ahí con esta sería escribir con su aparato.
+  const idPerfil = `c-${c.cuaderno_id.replace(/[^0-9a-f]/g, '').slice(0, 16)}`;
+  const previo = JSON.parse(localStorage.getItem(clave('cdc.nube', idPerfil)) ?? 'null') as { usuario?: string; correo?: string } | null;
+  if (previo?.usuario && previo.usuario !== s.user.id) {
+    throw new ErrorNube(`Ese cuaderno ya está abierto en este navegador con la cuenta ${previo.correo ?? 'de otra persona'}. Usa otro navegador u otro perfil del navegador.`);
   }
   const perfil = perfilPara(c.cuaderno_id, c.nombre);
   // La identidad y el vínculo del perfil nuevo se escriben con sus claves antes de entrar en él.
@@ -245,9 +254,11 @@ export async function eliminarDeLaNube(cuaderno: string, avance?: (borrados: num
       const { data, error } = await sb.storage.from(CUBO).list(`${cuaderno}/${clase}`, { limit: 100 });
       if (error) decir(error);
       if (!data?.length) break;
-      const { error: fallo } = await sb.storage.from(CUBO).remove(data.map((o) => `${cuaderno}/${clase}/${o.name}`));
+      const { data: quitados, error: fallo } = await sb.storage.from(CUBO).remove(data.map((o) => `${cuaderno}/${clase}/${o.name}`));
       if (fallo) decir(fallo);
-      borrados += data.length;
+      // Storage responde sin error y sin borrar cuando no hay permiso: sin esto, el bucle no acaba.
+      if (!quitados?.length) throw new ErrorNube('La nube no ha dejado borrar los archivos. Solo puede hacerlo quien es dueño del cuaderno.');
+      borrados += quitados.length;
       avance?.(borrados);
     }
   }

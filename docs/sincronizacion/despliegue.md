@@ -23,7 +23,7 @@ las cuentas ficticias se leen ahí.
 npm run prueba:sinc
 ```
 
-Son 27 pruebas con cuentas ficticias (`*@prueba.invalid`), que se crean y se borran solas.
+Son 36 pruebas con cuentas ficticias (`*@prueba.invalid`), que se crean y se borran solas.
 Las pruebas se niegan a correr contra algo que no sea `127.0.0.1`.
 
 Para usar la aplicación contra la pila local, crea `cliente/.env.development.local` (no se versiona) con la
@@ -71,6 +71,7 @@ fichero `site_url` y `additional_redirect_urls` por la dirección de la aplicaci
 |---|---|---|
 | `auth.enable_signup` | `false` | Alta restringida: nadie se registra solo |
 | `auth.email.otp_expiry` | 600 s | El código de acceso caduca en diez minutos |
+| `auth.email.otp_length` | 8 | Ocho cifras, contra la prueba masiva de códigos |
 | `auth.email.template.*` | `supabase/plantillas/` | El correo lleva un código, no un enlace |
 | `auth.minimum_password_length` | 12 | No se usan contraseñas; por si se activan |
 | `realtime`, `edge_runtime` | apagados | No se usan |
@@ -124,7 +125,10 @@ Frenos del gasto involuntario, todos ya en el esquema o en la configuración:
 - Si algún día hay plan de pago: activar el «Spend cap» de la organización.
 - Tope por cuaderno (`cuaderno.tope_bytes`, 500 MB por defecto): al llegar, las subidas se
   rechazan y el cuaderno sigue funcionando en local.
-- Tope por archivo (25 MiB), por cuenta (10 cuadernos) y por lote (500 apuntes).
+- Tope por archivo (25 MiB), por cuenta (10 cuadernos), por lote (500 apuntes) y por cuaderno
+  (250.000 apuntes y 100 aparatos).
+- El tope de almacenamiento se comprueba antes de cada subida, sin contar el archivo que entra:
+  un cuaderno puede pasarse del tope en un archivo (25 MiB como mucho) por subida simultánea.
 - Un ciclo de sincronización sin nada que hacer son dos peticiones y cero datos.
 
 El plan gratuito pausa el proyecto tras una semana sin uso. Los aparatos siguen funcionando en

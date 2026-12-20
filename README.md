@@ -58,7 +58,7 @@ datos trata en [docs/privacidad/datos.md](docs/privacidad/datos.md).
 
 ```bash
 npx supabase start     # la pila local, con Docker
-npm run prueba:sinc    # 27 pruebas con cuentas ficticias
+npm run prueba:sinc    # 36 pruebas con cuentas ficticias
 ```
 
 **No está desplegado.** Está probado contra la pila local; falta el proyecto gestionado, el

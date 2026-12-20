@@ -50,15 +50,17 @@ Tres papeles por cuaderno: propietario, editor y lector. Un cuaderno nace privad
 | Acción | Propietario | Editor | Lector |
 |---|---|---|---|
 | Leer apuntes y archivos | Sí | Sí | Sí |
-| Añadir apuntes y archivos | Sí | Sí | No |
+| Añadir apuntes | Sí | Sí | No |
+| Subir el archivo de un medio | Solo quien lo adjuntó | Solo quien lo adjuntó | No |
 | Invitar, cambiar papeles, retirar acceso | Sí | No | No |
 | Borrar archivos, eliminar el cuaderno | Sí | No | No |
 
-**Invitaciones.** Van ligadas a un correo, caducan (siete días por defecto, treinta como
+**Invitaciones.** Van ligadas a un correo, hay una sola viva por correo y cuaderno, caducan (siete días por defecto, treinta como
 máximo) y se pueden anular. Solo las acepta la cuenta con ese correo confirmado. Una invitación
 caducada, anulada, ajena o inexistente responde lo mismo, para no dar pistas.
 
-**Revocar** surte efecto en la siguiente petición. **Lo que esa persona ya bajó a su aparato se
+**Revocar** surte efecto en la siguiente petición y anula lo que esa persona tuviera pendiente
+de aceptar. **Lo que esa persona ya bajó a su aparato se
 queda en su aparato**: el servidor no puede borrar un disco ajeno. Tampoco recibe lo que se
 apunte después. La pantalla lo dice al retirar el acceso.
 
@@ -76,7 +78,8 @@ Se aplica justo antes de subir y nunca al dato local (`cliente/src/sinc/redaccio
 | Posición «difusa 1 km» o «10 km» | El centro de la celda de esa malla |
 | Posición «retenida» | El centro de una celda de un grado (unos 100 km) |
 | Altitud de una observación no pública | Nada |
-| Metadatos de una foto (EXIF, XMP, IPTC) | Nada, ni en el apunte ni en el fichero |
+| Metadatos de una foto (EXIF, XMP, IPTC) | Solo la orientación, reescrita aparte. Nada más, ni en el apunte ni en el fichero |
+| Lo que cuelga tras el final de un JPEG (segunda imagen, vídeo de una «foto con movimiento») | Nada |
 | Recorrido GPS de una salida | Nada, salvo que se active en el alcance |
 | Formato de imagen que no se sabe limpiar (HEIC) | No sube; se avisa |
 
@@ -87,7 +90,11 @@ Un apunte al que se le quita algo sube con **su propio hash**, coherente consigo
 al lado el hash del original. Así otro aparato lo verifica sin saber que está redactado.
 
 **Marcar una observación como sensible después de haberla sincronizado** sustituye en el
-servidor lo que ya había subido. Los aparatos que ya lo bajaron conservan la posición exacta.
+servidor lo que ya había subido. Lo hace la cuenta que subió el apunte, en su siguiente ciclo,
+sea cual sea el aparato o la persona que la marcó. En cada ciclo se pregunta al servidor qué
+queda sin redactar, así que un corte no lo deja a medias. Los aparatos que ya lo bajaron
+conservan la posición exacta. El servidor solo acepta que una redacción quite detalle de la
+posición: no sirve para reescribir un apunte.
 
 ## Dos aparatos cambian lo mismo
 
@@ -113,9 +120,21 @@ cuadernos nunca comparten almacén. Cambiar de cuaderno recarga la aplicación.
 
 ## Límites conocidos
 
+- **Un aparato que bajó el cuaderno de la nube no puede restaurar después una copia del
+  teléfono de origen.** Los apuntes redactados tienen el mismo identificador y otro contenido, y
+  la restauración se detiene al verlo, sin tocar nada. El orden que funciona es el contrario:
+  restaurar la copia primero y vincular después. Afecta a la mudanza de dirección y a recuperar
+  originales tras perder el teléfono. Arreglarlo pide tocar el núcleo del registro.
+- Un apunte que un aparato no entiende (de una versión más nueva) detiene el registro del
+  aparato que lo escribió en ese aparato, y se avisa. El resto sigue.
 - El conflicto lo detecta un solo lado; el otro lo ve por el aviso del servidor.
 - No hay cifrado de extremo a extremo: el titular del proyecto puede leer la base.
 - Un cuaderno restaurado de una copia del servidor queda con todos sus aparatos a nombre de
   quien restaura.
+- Dos cuentas no pueden abrir el mismo cuaderno compartido en el mismo navegador: la segunda
+  recibe un aviso y tiene que usar otro navegador u otro perfil.
+- Quien conozca el identificador de un cuaderno que aún no está en la nube puede crearlo a su
+  nombre e impedir que su dueña lo active. El identificador es aleatorio y solo viaja en las
+  copias.
 - La sincronización corre con la aplicación abierta; no hay sincronización en segundo plano.
 - Una foto en HEIC no sube.

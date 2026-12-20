@@ -79,14 +79,14 @@ create table public.suceso (
   dispositivo_id  text not null,
   hlc             text not null check (char_length(hlc) <= 128),
   seq             bigint not null check (seq >= 1),
-  registrado_en   text not null,
+  registrado_en   text not null check (char_length(registrado_en) <= 64),
   tipo            text not null check (char_length(tipo) <= 64),
   tipo_version    bigint not null default 1,
   sujeto_tipo     text not null check (char_length(sujeto_tipo) <= 64),
   sujeto_id       text not null check (char_length(sujeto_id) <= 64),
   carga           text not null check (octet_length(carga) <= 262144),
   carga_sha256    text not null check (carga_sha256 ~ '^[0-9a-f]{64}$'),
-  anterior_sha256 text,
+  anterior_sha256 text check (anterior_sha256 is null or anterior_sha256 ~ '^[0-9a-f]{64}$'),
   -- La carga no es la que escribió el aparato: se le quitaron o generalizaron coordenadas antes
   -- de salir de él (cliente/src/sinc/redaccion.ts). `original_sha256` es el hash de la original,
   -- para que el aparato de origen reconozca su suceso.
@@ -99,6 +99,9 @@ create table public.suceso (
   foreign key (cuaderno_id, dispositivo_id)
     references public.dispositivo (cuaderno_id, dispositivo_id) on delete cascade
 );
+
+-- Para saber quién adjuntó cada medio (quién puede subir su archivo) sin recorrer el registro.
+create index suceso_tipo_autor on public.suceso (cuaderno_id, tipo, autor);
 
 -- Qué archivos hay de cada medio. `hash` es el del medio en el registro (el del fichero tal
 -- como se capturó); `sha256_subido` es el de los bytes que hay en el cubo, que no son los mismos
@@ -228,9 +231,12 @@ language plpgsql security definer set search_path = '' as $$
 declare
   yo uuid := public.exigir_sesion();
 begin
+  -- El mismo mensaje que «es de otro»: quien prueba un identificador no aprende si existió.
   if exists (select 1 from public.cuaderno_eliminado e where e.cuaderno_id = p_cuaderno) then
-    raise exception 'ese cuaderno se eliminó y no se puede volver a crear' using errcode = '42501';
+    raise exception 'sin permiso sobre ese cuaderno' using errcode = '42501';
   end if;
+  -- Dos altas simultáneas de la misma cuenta no se saltan el tope.
+  perform pg_advisory_xact_lock(hashtextextended('cuadernos/' || yo::text, 0));
   if exists (select 1 from public.cuaderno c where c.cuaderno_id = p_cuaderno) then
     -- Idempotente para su propietario; para cualquier otro, el mismo «sin permiso» de siempre.
     perform public.exigir_rol(p_cuaderno, array['propietario']);
@@ -269,7 +275,7 @@ create function public.invitar(p_cuaderno text, p_correo text, p_rol text, p_dia
 returns uuid
 language plpgsql security definer set search_path = '' as $$
 declare
-  correo text := lower(trim(p_correo));
+  v_correo text := lower(trim(p_correo));
   nueva uuid;
 begin
   perform public.exigir_rol(p_cuaderno, array['propietario']);
@@ -279,7 +285,7 @@ begin
   if p_dias is null or p_dias < 1 or p_dias > 30 then
     raise exception 'la invitación caduca entre 1 y 30 días' using errcode = '22023';
   end if;
-  if correo = public.mi_correo() then
+  if v_correo = public.mi_correo() then
     raise exception 'no puedes invitarte a tu propio cuaderno' using errcode = '22023';
   end if;
   if (select count(*) from public.invitacion i
@@ -287,8 +293,13 @@ begin
         and i.caduca_en > now()) >= 20 then
     raise exception 'demasiadas invitaciones pendientes' using errcode = '53400';
   end if;
+  -- Una invitación viva por correo y cuaderno: la nueva sustituye a la anterior. Si no, retirar
+  -- a alguien o bajarle el papel dejaría una invitación vieja con la que volver a entrar.
+  update public.invitacion i set revocada_en = now()
+    where i.cuaderno_id = p_cuaderno and i.correo = v_correo
+      and i.aceptada_en is null and i.revocada_en is null;
   insert into public.invitacion (cuaderno_id, correo, rol, caduca_en)
-    values (p_cuaderno, correo, p_rol, now() + make_interval(days => p_dias))
+    values (p_cuaderno, v_correo, p_rol, now() + make_interval(days => p_dias))
     returning invitacion_id into nueva;
   return nueva;
 end;
@@ -341,6 +352,11 @@ begin
     raise exception 'papel desconocido: %', p_rol using errcode = '22023';
   end if;
   update public.miembro m set rol = p_rol where m.cuaderno_id = p_cuaderno and m.usuario = p_usuario;
+  -- Una invitación pendiente a esa persona con otro papel deja de valer.
+  update public.invitacion i set revocada_en = now()
+    where i.cuaderno_id = p_cuaderno and i.aceptada_en is null and i.revocada_en is null
+      and i.correo = (select m.correo from public.miembro m
+                      where m.cuaderno_id = p_cuaderno and m.usuario = p_usuario);
 end;
 $$;
 
@@ -350,6 +366,11 @@ create function public.retirar_miembro(p_cuaderno text, p_usuario uuid) returns 
 language plpgsql security definer set search_path = '' as $$
 begin
   perform public.exigir_rol(p_cuaderno, array['propietario']);
+  -- Retirar el acceso anula también lo que esa persona tuviese pendiente de aceptar.
+  update public.invitacion i set revocada_en = now()
+    where i.cuaderno_id = p_cuaderno and i.aceptada_en is null and i.revocada_en is null
+      and i.correo = (select m.correo from public.miembro m
+                      where m.cuaderno_id = p_cuaderno and m.usuario = p_usuario);
   delete from public.miembro m where m.cuaderno_id = p_cuaderno and m.usuario = p_usuario;
 end;
 $$;
@@ -566,10 +587,23 @@ language sql stable security definer set search_path = '' as $$
   where o.bucket_id = 'medios' and o.name like p_cuaderno || '/%';
 $$;
 
+-- ¿Adjuntó quien llama un medio con ese hash en ese cuaderno? El archivo de un medio solo lo
+-- sube la cuenta que escribió su `medio.adjuntado`: si no, una editora podría ocupar con otra
+-- imagen el sitio de una foto que la propietaria aún no ha subido, y no hay forma de pisarla.
+create function public.adjunto_mio(p_cuaderno text, p_hash text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1 from public.suceso s
+    where s.cuaderno_id = p_cuaderno and s.tipo = 'medio.adjuntado'
+      and s.autor = (select auth.uid())
+      and position('"cdc:hashSha256":"' || p_hash || '"' in s.carga) > 0);
+$$;
+
 create function public.puede_subir_archivo(p_ruta text) returns boolean
 language sql stable security definer set search_path = '' as $$
   select coalesce(
     public.rol_en(public.cuaderno_de_ruta(p_ruta)) in ('propietario', 'editor')
+    and public.adjunto_mio(public.cuaderno_de_ruta(p_ruta), split_part(p_ruta, '/', 3))
     and public.bytes_usados(public.cuaderno_de_ruta(p_ruta))
         < (select c.tope_bytes from public.cuaderno c
            where c.cuaderno_id = public.cuaderno_de_ruta(p_ruta)),
@@ -596,6 +630,9 @@ declare
   real bigint;
 begin
   perform public.exigir_rol(p_cuaderno, array['propietario', 'editor']);
+  if not public.adjunto_mio(p_cuaderno, p_hash) then
+    raise exception 'ese medio no lo adjuntaste tú' using errcode = '42501';
+  end if;
   select (o.metadata ->> 'size')::bigint into real from storage.objects o
     where o.bucket_id = 'medios' and o.name = p_cuaderno || '/' || p_clase || '/' || p_hash;
   if not found then
@@ -607,6 +644,20 @@ begin
   insert into public.objeto (cuaderno_id, hash, clase, sha256_subido, bytes, formato, saneado, subido_por)
     values (p_cuaderno, p_hash, p_clase, p_sha256_subido, p_bytes, p_formato, p_saneado, yo)
     on conflict (cuaderno_id, hash, clase) do nothing;
+end;
+$$;
+
+-- Quita la anotación de un archivo que ya se ha borrado del cubo: el de un medio que se retiró
+-- de su observación. Solo la propietaria, que es la única que borra archivos.
+create function public.olvidar_objeto(p_cuaderno text, p_hash text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform public.exigir_rol(p_cuaderno, array['propietario']);
+  if exists (select 1 from storage.objects o where o.bucket_id = 'medios'
+             and o.name in (p_cuaderno || '/original/' || p_hash, p_cuaderno || '/mini/' || p_hash)) then
+    raise exception 'el archivo sigue en el cubo; bórralo antes' using errcode = '55006';
+  end if;
+  delete from public.objeto o where o.cuaderno_id = p_cuaderno and o.hash = p_hash;
 end;
 $$;
 
@@ -682,8 +733,9 @@ grant execute on function
   public.retirar_miembro(text, uuid), public.salir_de_cuaderno(text),
   public.cursores(text), public.subir_sucesos(text, jsonb),
   public.redactar_suceso(text, text, text, text),
-  public.cuaderno_de_ruta(text), public.puede_subir_archivo(text),
+  public.cuaderno_de_ruta(text), public.puede_subir_archivo(text), public.adjunto_mio(text, text),
   public.registrar_objeto(text, text, text, text, bigint, text, boolean),
+  public.olvidar_objeto(text, text),
   public.anotar_conflicto(text, text, text, text, text, text), public.resolver_conflicto(uuid),
   public.eliminar_mi_cuenta()
 to authenticated;

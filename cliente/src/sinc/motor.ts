@@ -22,7 +22,7 @@ import type { Informe } from '../../../nucleo/registro-ts/almacen.ts';
 import type { Fila } from '../../../nucleo/registro-ts/pliegue.ts';
 import { datosDe, sha256Hex } from '../../../nucleo/registro-ts/suceso.ts';
 import type { Suceso } from '../../../nucleo/registro-ts/suceso.ts';
-import { cambiaPolitica, redactar } from './redaccion.ts';
+import { redactar } from './redaccion.ts';
 import type { Alcance, Sensibilidad, SucesoSubible } from './redaccion.ts';
 
 export type Rol = 'propietario' | 'editor' | 'lector';
@@ -50,8 +50,9 @@ export interface ArchivoPreparado {
 
 export class ErrorRemoto extends Error {
   /** `permiso`: el servidor dice que no (revocado, sesión de otra cuenta). `cuota`: no cabe
-   * más. `hueco`: el `seq` que mandé no es el que esperaba. `red`: no hubo respuesta. */
-  readonly clase: 'permiso' | 'cuota' | 'hueco' | 'red' | 'otro';
+   * más. `hueco`: el `seq` que mandé no es el que esperaba. `red`: no hubo respuesta. `ajeno`:
+   * ese archivo es de un medio que adjuntó otra cuenta. */
+  readonly clase: 'permiso' | 'cuota' | 'hueco' | 'red' | 'ajeno' | 'otro';
   constructor(clase: ErrorRemoto['clase'], mensaje: string) {
     super(mensaje);
     this.clase = clase;
@@ -63,8 +64,14 @@ export interface Remoto {
   bajar(cuaderno: string, dispositivo: string, desdeSeq: number, limite: number): Promise<SucesoSubible[]>;
   subir(cuaderno: string, lote: readonly SucesoSubible[]): Promise<{ nuevos: number; repetidos: number }>;
   redactarSubido(cuaderno: string, s: SucesoSubible): Promise<void>;
+  /** Los sucesos de ocurrencia que esta cuenta subió y siguen en el servidor sin redactar. */
+  sinRedactar(cuaderno: string): Promise<{ suceso_id: string; dispositivo_id: string; sujeto_id: string; seq: number }[]>;
   objetos(cuaderno: string): Promise<ObjetoRemoto[]>;
-  subirArchivo(cuaderno: string, hash: string, clase: 'original' | 'mini', a: ArchivoPreparado): Promise<void>;
+  /** Sube el archivo y devuelve lo que ha quedado en el cubo: lo mismo, o —si ya había uno de
+   * una subida anterior que no llegó a anotarse— el que había. */
+  subirArchivo(cuaderno: string, hash: string, clase: 'original' | 'mini', a: ArchivoPreparado): Promise<ArchivoPreparado>;
+  /** Borra de la nube el archivo de un medio retirado. Solo la propietaria. */
+  retirarArchivo(cuaderno: string, hash: string): Promise<void>;
   registrarObjeto(cuaderno: string, hash: string, clase: 'original' | 'mini', sha256: string, a: ArchivoPreparado): Promise<void>;
   anotarConflicto(cuaderno: string, c: Conflicto): Promise<void>;
 }
@@ -100,6 +107,10 @@ export interface Resultado {
   readonly archivosSubidos: number;
   readonly archivosPendientes: number;
   readonly archivosOmitidos: { hash: string; motivo: string }[];
+  readonly archivosRetirados: number;
+  /** Aparatos cuyo registro no se ha podido incorporar (un apunte que este aparato no entiende,
+   * por ejemplo de una versión más nueva). Los demás siguen su curso. */
+  readonly atascados: { dispositivo: string; motivo: string }[];
   readonly conflictos: Conflicto[];
   readonly reconstruida: boolean;
   /** Si el ciclo se cortó: por qué. Lo ya hecho, hecho está. */
@@ -194,6 +205,8 @@ export async function sincronizar(local: Local, remoto: Remoto, o: Opciones): Pr
     archivosSubidos: 0,
     archivosPendientes: 0,
     archivosOmitidos: [] as { hash: string; motivo: string }[],
+    archivosRetirados: 0,
+    atascados: [] as { dispositivo: string; motivo: string }[],
     conflictos: [] as Conflicto[],
     reconstruida: false,
     corte: undefined as Resultado['corte'],
@@ -205,6 +218,11 @@ export async function sincronizar(local: Local, remoto: Remoto, o: Opciones): Pr
     decir('mirando qué hay en la nube');
     let cursores = await remoto.cursores(o.cuaderno);
     const remotoDe = (d: string) => cursores.find((c) => c.dispositivo_id === d);
+    // El identificador de este aparato ya lo tiene otra cuenta en este cuaderno (dos personas en
+    // el mismo navegador). Seguir sería no subir nunca nada y decir «al día»: se para y se dice.
+    if (remotoDe(o.miDispositivo)?.propio === false) {
+      throw new ErrorRemoto('permiso', 'este aparato está registrado en el cuaderno a nombre de otra cuenta');
+    }
     const pendientesMios = puedeEscribir
       ? await todosDesde(local, o.miDispositivo, remotoDe(o.miDispositivo)?.seq ?? 0)
       : [];
@@ -218,8 +236,18 @@ export async function sincronizar(local: Local, remoto: Remoto, o: Opciones): Pr
         if (llegan.length === 0) break;
         // Lo que llega se verifica contra su propio hash, redactado o no: el servidor guarda
         // sucesos coherentes consigo mismos (redaccion.ts).
-        const conflictos = detectarConflictos(pendientesMios, llegan);
-        const informe = await local.anadir(llegan.map(sinExtras), { verificar: true });
+        let conflictos: Conflicto[];
+        let informe: Informe;
+        try {
+          conflictos = detectarConflictos(pendientesMios, llegan);
+          informe = await local.anadir(llegan.map(sinExtras), { verificar: true });
+        } catch (error) {
+          // Un apunte que este aparato no sabe incorporar (de una versión más nueva, o mal
+          // hecho). El registro de ese aparato se queda donde estaba y se dice; lo de los demás
+          // aparatos y lo que hay que subir de aquí no esperan por él.
+          r.atascados.push({ dispositivo: c.dispositivo_id, motivo: error instanceof Error ? error.message : String(error) });
+          break;
+        }
         r.bajados += informe.nuevos;
         r.reconstruida ||= informe.reconstruida;
         for (const k of conflictos) {
@@ -248,6 +276,9 @@ export async function sincronizar(local: Local, remoto: Remoto, o: Opciones): Pr
           if (!seguir()) break;
           const trozo = await local.desde(d, desde, lote);
           if (trozo.length === 0) break;
+          // El almacén puede tener el registro de otro cuaderno (una copia ajena restaurada).
+          // Eso no es de aquí: ni sube ni se le enseña a esta cuenta.
+          if (trozo.some((s) => s.cuaderno_id !== o.cuaderno)) break;
           decir(`subiendo ${trozo.length} apuntes`);
           const subibles: SucesoSubible[] = [];
           for (const s of trozo) subibles.push(await redactar(s, o.alcance, politicaDe));
@@ -267,20 +298,34 @@ export async function sincronizar(local: Local, remoto: Remoto, o: Opciones): Pr
             throw error;
           }
 
-          // Redacción tardía: si en este lote una observación pasa a ser sensible, lo que ya
-          // subió de ella con su posición exacta se sustituye en el servidor.
-          for (const s of trozo.filter(cambiaPolitica)) {
-            const anteriores = (await todosDesde(local, d, 0)).filter(
-              (x) => x.sujeto_id === s.sujeto_id && x.seq < s.seq,
-            );
-            for (const x of anteriores) {
-              const nuevo = await redactar(x, o.alcance, politicaDe);
-              if (!nuevo.redactado) continue;
-              await remoto.redactarSubido(o.cuaderno, nuevo);
-              r.reredactados += 1;
-            }
-          }
           desde += trozo.length;
+        }
+      }
+    }
+
+    // --- Redacción tardía ---------------------------------------------------------------
+    // Una observación que pasa a ser sensible después de haber subido con su posición exacta:
+    // lo que esta cuenta subió de ella se sustituye en el servidor. No depende de qué lote ni
+    // de qué aparato trajo el cambio: en cada ciclo se pregunta al servidor qué queda sin
+    // redactar y se compara con la política vigente aquí. Cortar y repetir da lo mismo.
+    if (puedeEscribir && seguir()) {
+      const politicas = new Map<string, Sensibilidad>();
+      for (const f of await local.filas(TABLA_OCURRENCIA)) {
+        politicas.set(String(f['dwc:occurrenceID']), (f['cdc:politicaSensibilidad'] as Sensibilidad) ?? 'publico');
+      }
+      const haySensibles = o.alcance.posiciones === 'ninguna' || [...politicas.values()].some((p) => p !== 'publico');
+      if (haySensibles) {
+        const candidatos = (await remoto.sinRedactar(o.cuaderno)).filter(
+          (x) => o.alcance.posiciones === 'ninguna' || (politicas.get(x.sujeto_id) ?? 'publico') !== 'publico',
+        );
+        for (const x of candidatos) {
+          if (!seguir()) break;
+          const [mio] = await local.desde(x.dispositivo_id, x.seq - 1, 1);
+          if (!mio || mio.suceso_id !== x.suceso_id) continue;
+          const nuevo = await redactar(mio, o.alcance, (id) => politicas.get(id));
+          if (!nuevo.redactado) continue;
+          await remoto.redactarSubido(o.cuaderno, nuevo);
+          r.reredactados += 1;
         }
       }
     }
@@ -288,7 +333,19 @@ export async function sincronizar(local: Local, remoto: Remoto, o: Opciones): Pr
     // --- Subir archivos ----------------------------------------------------------------
     if (puedeEscribir && o.alcance.archivos && seguir()) {
       const arriba = new Set((await remoto.objetos(o.cuaderno)).map((x) => `${x.clase}/${x.hash}`));
-      const medios = (await local.filas(TABLA_MEDIO)).filter((m) => m['cdc:desadjuntado'] !== true);
+      const todosLosMedios = (await local.filas(TABLA_MEDIO)).filter((m) => m['cdc:cuadernoID'] === o.cuaderno);
+      const medios = todosLosMedios.filter((m) => m['cdc:desadjuntado'] !== true);
+      // Un medio retirado de su observación deja de estar en la nube, si ningún otro medio vivo
+      // usa el mismo fichero. Borrar archivos es de la propietaria.
+      if (o.rol === 'propietario') {
+        const vivos = new Set(medios.map((m) => String(m['cdc:hashSha256'])));
+        const retirados = new Set(todosLosMedios.filter((m) => m['cdc:desadjuntado'] === true).map((m) => String(m['cdc:hashSha256'])));
+        for (const hash of retirados) {
+          if (vivos.has(hash) || !(arriba.has(`original/${hash}`) || arriba.has(`mini/${hash}`))) continue;
+          await remoto.retirarArchivo(o.cuaderno, hash);
+          r.archivosRetirados += 1;
+        }
+      }
       const tope = o.maxBytesArchivo ?? MAX_ARCHIVO;
       const hechos = new Set<string>();
       for (const m of medios) {
@@ -322,14 +379,24 @@ export async function sincronizar(local: Local, remoto: Remoto, o: Opciones): Pr
         }
         decir(tipo === 'Sound' ? 'subiendo un audio' : 'subiendo una foto');
         // La miniatura primero: es lo que el otro aparato enseña mientras llega el original.
-        if (faltaMini && listo.mini) {
-          await remoto.subirArchivo(o.cuaderno, hash, 'mini', listo.mini);
-          await remoto.registrarObjeto(o.cuaderno, hash, 'mini', await sha256Bytes(listo.mini.bytes), listo.mini);
-        }
-        if (faltaOriginal) {
-          await remoto.subirArchivo(o.cuaderno, hash, 'original', listo.original);
-          await remoto.registrarObjeto(o.cuaderno, hash, 'original', await sha256Bytes(listo.original.bytes), listo.original);
-          r.archivosSubidos += 1;
+        // Solo sube el archivo quien adjuntó el medio: el servidor rechaza al resto. Un medio
+        // adjuntado por otra cuenta cuyo fichero esté aquí no es un fallo, es de ella.
+        try {
+          if (faltaMini && listo.mini) {
+            const quedo = await remoto.subirArchivo(o.cuaderno, hash, 'mini', listo.mini);
+            await remoto.registrarObjeto(o.cuaderno, hash, 'mini', await sha256Bytes(quedo.bytes), quedo);
+          }
+          if (faltaOriginal) {
+            const quedo = await remoto.subirArchivo(o.cuaderno, hash, 'original', listo.original);
+            await remoto.registrarObjeto(o.cuaderno, hash, 'original', await sha256Bytes(quedo.bytes), quedo);
+            r.archivosSubidos += 1;
+          }
+        } catch (error) {
+          if (error instanceof ErrorRemoto && error.clase === 'ajeno') {
+            r.archivosOmitidos.push({ hash, motivo: 'lo adjuntó otra cuenta; lo sube ella' });
+            continue;
+          }
+          throw error;
         }
       }
     }
@@ -350,14 +417,19 @@ function sinExtras(s: SucesoSubible): Suceso {
 export async function pendiente(
   local: Local,
   cursores: readonly Cursor[],
+  cuaderno?: string,
 ): Promise<{ sucesos: number; medios: number; bytes: number }> {
   let sucesos = 0;
   for (const d of await local.dispositivos()) {
     const suyo = cursores.find((c) => c.dispositivo_id === d);
     if (suyo && !suyo.propio) continue;
+    const [primero] = await local.desde(d, 0, 1);
+    if (cuaderno !== undefined && primero && primero.cuaderno_id !== cuaderno) continue;
     sucesos += Math.max(0, (await local.cursor(d)) - (suyo?.seq ?? 0));
   }
-  const medios = (await local.filas(TABLA_MEDIO)).filter((m) => m['cdc:desadjuntado'] !== true);
+  const medios = (await local.filas(TABLA_MEDIO)).filter(
+    (m) => m['cdc:desadjuntado'] !== true && (cuaderno === undefined || m['cdc:cuadernoID'] === cuaderno),
+  );
   const unicos = new Map<string, number>();
   for (const m of medios) unicos.set(String(m['cdc:hashSha256']), Number(m['cdc:bytes'] ?? 0));
   let bytes = 0;

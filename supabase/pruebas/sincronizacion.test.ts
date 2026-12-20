@@ -568,7 +568,8 @@ describe('eliminar', () => {
     const r = await sincronizar(movil.local, ana.remoto, opciones(movil, 'propietario'));
     assert.equal(r.corte?.clase, 'permiso');
     const recrear = await ana.sb.rpc('crear_cuaderno', { p_cuaderno: cuaderno, p_nombre: 'otra vez' });
-    assert.match(recrear.error?.message ?? '', /se eliminó/);
+    // El mismo mensaje que para un cuaderno ajeno: no se distingue «eliminado» de «de otro».
+    assert.equal(recrear.error?.message, 'sin permiso sobre ese cuaderno');
     // En el móvil sigue todo: eliminar en la nube no borra el aparato.
     assert.equal((await movil.almacen.todos()).length, 6);
   });

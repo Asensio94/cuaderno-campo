@@ -82,13 +82,40 @@ test('sanear un JPEG quita EXIF y comentarios y deja la imagen y el perfil de co
   assert.deepEqual([...r.bytes.subarray(-datos.length)], datos);
   // Sanear lo saneado no cambia nada.
   assert.deepEqual(sanear(r.bytes).bytes, r.bytes);
+
+  // Progresivo: metadatos colados entre dos escaneos, y relleno y reinicios dentro de los datos.
+  const dos = new Uint8Array([0xff, 0xd8, ...seg(0xe0, t('JFIF\0')), 0xff, 0xda, 0x00, 0x02, 1, 0xff, 0x00, 2, 0xff, 0xd3, 3, ...seg(0xe1, t('Exif\0\0GPS entre escaneos')), ...seg(0xc4, [7]), 0xff, 0xda, 0x00, 0x02, 9, 9, 0xff, 0xd9]);
+  const rd = sanear(dos);
+  assert.equal(rd.quitados, 1);
+  assert.ok(!new TextDecoder('latin1').decode(rd.bytes).includes('GPS'));
+  assert.equal(rd.bytes.length, dos.length - (4 + 'Exif\0\0GPS entre escaneos'.length));
+
+  // Lo que cuelga tras el fin de imagen —una segunda imagen con su EXIF, el vídeo de una foto
+  // con movimiento— no es la foto y no pasa.
+  const cola = new Uint8Array([...jpeg, 0xff, 0xd8, ...seg(0xe1, t('Exif\0\0GPS de la segunda imagen')), 0xff, 0xd9, ...t('ftypmp4 location=43.2')]);
+  const rc = sanear(cola);
+  assert.deepEqual(rc.bytes, r.bytes);
+  assert.ok(!new TextDecoder('latin1').decode(rc.bytes).includes('location'));
+
+  // La orientación es lo único del EXIF que sobrevive, reescrita: sin posición ni marca.
+  const tiff = [0x49, 0x49, 0x2a, 0x00, 0x08, 0x00, 0x00, 0x00, 0x02, 0x00, 0x0f, 0x01, 0x02, 0x00, 0x05, 0x00, 0x00, 0x00, 0x26, 0x00, 0x00, 0x00, 0x12, 0x01, 0x03, 0x00, 0x01, 0x00, 0x00, 0x00, 0x06, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, ...t('ACME\0GPS43.2')];
+  const girada = new Uint8Array([0xff, 0xd8, ...seg(0xe1, [...t('Exif\0\0'), ...tiff]), ...seg(0xdb, [0]), ...datos]);
+  const rg = sanear(girada);
+  const textoGirada = new TextDecoder('latin1').decode(rg.bytes);
+  assert.ok(!textoGirada.includes('ACME') && !textoGirada.includes('GPS'));
+  assert.deepEqual([...rg.bytes.subarray(2, 12)], [0xff, 0xe1, 0x00, 0x22, 0x45, 0x78, 0x69, 0x66, 0x00, 0x00]);
+  assert.equal(rg.bytes[31], 6);
+  assert.deepEqual(sanear(rg.bytes).bytes, rg.bytes);
+
+  // Truncado: sin fin de imagen no se sube nada.
+  assert.throws(() => sanear(jpeg.subarray(0, jpeg.length - 2)), ErrorSaneado);
 });
 
 test('sanear un PNG quita texto, fechas y EXIF; lo desconocido no se sanea', () => {
   const trozo = (tipo: string, cuerpo: number[]) => [(cuerpo.length >>> 24) & 0xff, (cuerpo.length >>> 16) & 0xff, (cuerpo.length >>> 8) & 0xff, cuerpo.length & 0xff, ...new TextEncoder().encode(tipo), ...cuerpo, 0, 0, 0, 0];
-  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...trozo('IHDR', new Array(13).fill(1)), ...trozo('tEXt', [...new TextEncoder().encode('Location\0Vega')]), ...trozo('eXIf', [1, 2, 3]), ...trozo('IDAT', [9, 9]), ...trozo('IEND', [])]);
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...trozo('IHDR', new Array(13).fill(1)), ...trozo('tEXt', [...new TextEncoder().encode('Location\0Vega')]), ...trozo('eXIf', [1, 2, 3]), ...trozo('prVt', [...new TextEncoder().encode('privado Vega')]), ...trozo('IDAT', [9, 9]), ...trozo('IEND', []), 1, 2, 3]);
   const r = sanear(png);
-  assert.equal(r.quitados, 2);
+  assert.equal(r.quitados, 3);
   assert.ok(!new TextDecoder('latin1').decode(r.bytes).includes('Vega'));
   assert.throws(() => sanear(new Uint8Array(100).fill(7)), ErrorSaneado);
   assert.throws(() => sanearWav(new Uint8Array(100).fill(7)), ErrorSaneado);

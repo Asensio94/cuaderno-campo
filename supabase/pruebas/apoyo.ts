@@ -67,7 +67,7 @@ async function codigoDelCorreo(correo: string): Promise<string> {
     };
     if (lista.messages?.length) {
       const mensaje = (await (await fetch(`${e.correo}/api/v1/message/${lista.messages[0].ID}`)).json()) as { Text: string };
-      const codigo = /\b(\d{6})\b/.exec(mensaje.Text);
+      const codigo = /\b(\d{8})\b/.exec(mensaje.Text);
       if (codigo) {
         await fetch(`${e.correo}/api/v1/messages`, { method: 'DELETE', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ IDs: lista.messages.map((m) => m.ID) }) });
         return codigo[1];
@@ -139,9 +139,10 @@ export async function vaciarCuaderno(sb: SupabaseClient, cuaderno: string): Prom
     for (;;) {
       const { data } = await sb.storage.from('medios').list(`${cuaderno}/${clase}`, { limit: 100 });
       if (!data?.length) break;
-      const { error } = await sb.storage.from('medios').remove(data.map((o) => `${cuaderno}/${clase}/${o.name}`));
+      const { data: quitados, error } = await sb.storage.from('medios').remove(data.map((o) => `${cuaderno}/${clase}/${o.name}`));
       if (error) throw error;
-      borrados += data.length;
+      if (!quitados?.length) throw new Error('no se dejan borrar los archivos');
+      borrados += quitados.length;
     }
   }
   return borrados;
