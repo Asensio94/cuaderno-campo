@@ -7,6 +7,7 @@ import { createRoot } from 'react-dom/client';
 
 import './estilo.css';
 
+import { arrancarActualizaciones } from './actualizar.ts';
 import { Aplicacion } from './aplicacion.tsx';
 import { Diagnostico } from './pantalla-diagnostico.tsx';
 
@@ -24,3 +25,4 @@ function Raiz() {
 // Sin StrictMode: monta cada efecto dos veces y aquí eso es abrir dos veces el mismo almacén y
 // correr el diagnóstico por duplicado. Volverá cuando haya estado que merezca esa red.
 createRoot(document.getElementById('raiz')!).render(<Raiz />);
+arrancarActualizaciones();

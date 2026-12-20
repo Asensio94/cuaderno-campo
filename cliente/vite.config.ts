@@ -28,7 +28,9 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
-      registerType: 'autoUpdate',
+      // La versión nueva espera a que se cierre la aplicación o a que se pida (actualizar.ts).
+      registerType: 'prompt',
+      injectRegister: false,
       includeAssets: ['icono-apple-180.png'],
       manifest: {
         name: 'Cuaderno de campo',

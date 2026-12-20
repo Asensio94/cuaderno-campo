@@ -43,6 +43,7 @@ import type {
   Sensibilidad,
 } from './campo.ts';
 import { FormularioCaracteres, ResumenCaracteres, gruposApuntados } from './caracteres.tsx';
+import { actualizarAhora, useVersion } from './actualizar.ts';
 import { exportarCopia, importarCopia } from './copia.ts';
 import { describirDescartes } from './rescate.ts';
 import type { Restaurada } from './copia.ts';
@@ -589,6 +590,40 @@ function CopiaSeguridad({ nombre, recargar }: { nombre: string; recargar: () => 
   );
 }
 
+/** Una versión nueva de la aplicación. Solo en el inicio: ahí no hay nada a medio escribir. */
+function AvisoVersion() {
+  const version = useVersion();
+  const [ocupado, setOcupado] = useState(false);
+  if (version === 'al_dia') return null;
+  if (version === 'cambiada_en_otra_pestana') {
+    return (
+      <p className="aviso" role="status">
+        La aplicación se ha actualizado en otra pestaña.{' '}
+        <button type="button" className="enlace" onClick={() => location.reload()}>
+          Recargar esta
+        </button>
+      </p>
+    );
+  }
+  return (
+    <p className="ayuda" role="status">
+      Hay una versión nueva de la aplicación. Se pondrá sola la próxima vez que abras el cuaderno;
+      lo apuntado no cambia.{' '}
+      <button
+        type="button"
+        className="enlace"
+        disabled={ocupado}
+        onClick={() => {
+          setOcupado(true);
+          void actualizarAhora().finally(() => setOcupado(false));
+        }}
+      >
+        {ocupado ? 'Actualizando…' : 'Actualizar ahora'}
+      </button>
+    </p>
+  );
+}
+
 /** El aviso de mudanza, solo en la dirección antigua y solo si la construcción trae la nueva.
  * No redirige: explica, pide la copia primero y deja esta dirección como estaba. */
 function AvisoMudanza({ nombre }: { nombre: string }) {
@@ -857,6 +892,7 @@ function Inicio({
         )}
       </header>
 
+      <AvisoVersion />
       <AvisoMudanza nombre={cuaderno.nombre} />
 
       {campo.abierta ? (
