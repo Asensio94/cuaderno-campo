@@ -23,10 +23,10 @@ las cuentas ficticias se leen ahí.
 npm run prueba:sinc
 ```
 
-Son 26 pruebas con tres cuentas ficticias (`*@prueba.invalid`), que se crean y se borran solas.
+Son 27 pruebas con cuentas ficticias (`*@prueba.invalid`), que se crean y se borran solas.
 Las pruebas se niegan a correr contra algo que no sea `127.0.0.1`.
 
-Para usar la aplicación contra la pila local, crea `cliente/.env.local` (no se versiona) con la
+Para usar la aplicación contra la pila local, crea `cliente/.env.development.local` (no se versiona) con la
 dirección y la clave **publicable** que imprime `npx supabase status`:
 
 ```

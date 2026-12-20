@@ -1,6 +1,6 @@
 // Diagnóstico previo de la sincronización: dice por nombre qué falta y dónde se configura.
 //
-//   node herramientas/diagnostico_nube.mjs            (lee cliente/.env.local y el entorno)
+//   node herramientas/diagnostico_nube.mjs            (lee cliente/.env.development.local y el entorno)
 //
 // No imprime el valor de ninguna clave, solo si está y de qué clase es. No necesita ninguna
 // clave privilegiada: comprueba lo que comprobaría la aplicación, con la clave publicable.
@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const entorno = { ...process.env };
-for (const f of ['cliente/.env', 'cliente/.env.local', 'cliente/.env.production', 'cliente/.env.production.local']) {
+for (const f of ['cliente/.env', 'cliente/.env.local', 'cliente/.env.development.local', 'cliente/.env.production', 'cliente/.env.production.local']) {
   const ruta = path.join(RAIZ, f);
   if (!existsSync(ruta)) continue;
   for (const linea of readFileSync(ruta, 'utf8').split('\n')) {
