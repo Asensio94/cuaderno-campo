@@ -51,6 +51,9 @@ function esClaveDeServicio(jwt: string): boolean {
   }
 }
 
+/** Lo que se espera a una petición. Holgado: una foto de 5 MB por una red mala tarda. */
+export const PLAZO_PETICION_MS = 90_000;
+
 let cliente: Promise<SupabaseClient> | null = null;
 
 export function supabase(): Promise<SupabaseClient> {
@@ -58,6 +61,13 @@ export function supabase(): Promise<SupabaseClient> {
   if (!c) return Promise.reject(new Error('esta edición no tiene nube configurada'));
   cliente ??= import('@supabase/supabase-js').then(({ createClient }) =>
     createClient(c.url, c.clave, {
+      // Una conexión que ni responde ni falla —cobertura al límite, un portal cautivo— dejaría
+      // la petición esperando para siempre y, con ella, el ciclo de sincronización entero. Toda
+      // petición tiene un plazo; al vencer cuenta como «sin red» y se reintenta en otro ciclo.
+      global: {
+        fetch: (entrada: RequestInfo | URL, opciones?: RequestInit) =>
+          fetch(entrada, { ...opciones, signal: opciones?.signal ?? AbortSignal.timeout(PLAZO_PETICION_MS) }),
+      },
       auth: {
         persistSession: true,
         autoRefreshToken: true,

@@ -82,12 +82,42 @@ const MENSAJES: Record<string, string> = {
   otro: 'La nube ha devuelto un error.',
 };
 
+/** Si un ciclo lleva este tiempo sin dar un paso, se da por colgado: se deja de esperar y el
+ * siguiente puede empezar. Es la segunda red, por debajo del plazo de cada petición: cubre lo
+ * que no pasa por él, como un trozo de una subida reanudable que no llega nunca. */
+const SIN_AVANCE_MS = 150_000;
+let ultimoPaso = 0;
+
 /** Un ciclo. Devuelve el estado en que queda; no lanza por fallos de red o de permiso. */
 export function sincronizarAhora(): Promise<Estado> {
-  enCurso ??= ciclo().finally(() => {
-    enCurso = null;
+  if (enCurso) return enCurso;
+  ultimoPaso = Date.now();
+  const este: Promise<Estado> = new Promise<Estado>((resolver) => {
+    const vigia = setInterval(() => {
+      if (Date.now() - ultimoPaso < SIN_AVANCE_MS) return;
+      clearInterval(vigia);
+      if (enCurso === este) enCurso = null;
+      const e: Estado = { fase: 'cortada', clase: 'red', motivo: MENSAJES.red };
+      poner(e);
+      resolver(e);
+    }, 5000);
+    void ciclo().then(
+      (e) => {
+        clearInterval(vigia);
+        if (enCurso === este) enCurso = null;
+        resolver(e);
+      },
+      (error: unknown) => {
+        clearInterval(vigia);
+        if (enCurso === este) enCurso = null;
+        const e: Estado = { fase: 'cortada', clase: 'otro', motivo: error instanceof Error ? error.message : String(error) };
+        poner(e);
+        resolver(e);
+      },
+    );
   });
-  return enCurso;
+  enCurso = este;
+  return este;
 }
 
 async function ciclo(): Promise<Estado> {
@@ -128,7 +158,10 @@ async function ciclo(): Promise<Estado> {
       miDispositivo: dispositivo,
       rol: rol as Rol,
       alcance: v.alcance,
-      avance: (paso) => poner({ fase: 'en_curso', paso }),
+      avance: (paso) => {
+        ultimoPaso = Date.now();
+        poner({ fase: 'en_curso', paso });
+      },
       // Si a mitad de ciclo la sesión cambia (se cerró en otra pestaña, entró otra cuenta), se para.
       seguir: () => sesionVigente === usuario,
     });
@@ -142,8 +175,9 @@ async function ciclo(): Promise<Estado> {
     if (vigente) guardarVinculo({ ...vigente, ultimaVez: cuando });
     return fin({ fase: 'al_dia', cuando, resultado });
   } catch (error) {
-    const mensaje = error instanceof Error ? error.message : String(error);
-    const sinRed = /Failed to fetch|NetworkError|fetch failed/i.test(mensaje);
+    // Los errores de Supabase son objetos con `message`, no siempre instancias de Error.
+    const mensaje = error instanceof Error ? error.message : String((error as { message?: unknown })?.message ?? error);
+    const sinRed = /Failed to fetch|NetworkError|fetch failed|timed out|timeout|aborted/i.test(mensaje);
     return fin({ fase: 'cortada', clase: sinRed ? 'red' : 'otro', motivo: sinRed ? MENSAJES.red : mensaje });
   }
 }

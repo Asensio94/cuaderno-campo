@@ -45,7 +45,7 @@ export function clasificar(error: unknown): ErrorRemoto {
   if (/row-level security|Unauthorized|not authorized|JWT/i.test(mensaje)) {
     return new ErrorRemoto('permiso', mensaje);
   }
-  if (/Failed to fetch|fetch failed|NetworkError|ECONNREFUSED|network|timeout|aborted/i.test(mensaje) || e.name === 'TypeError') {
+  if (/Failed to fetch|fetch failed|NetworkError|ECONNREFUSED|network|timeout|timed out|aborted/i.test(mensaje) || e.name === 'TypeError' || e.name === 'TimeoutError' || e.name === 'AbortError') {
     return new ErrorRemoto('red', mensaje);
   }
   return new ErrorRemoto('otro', mensaje);
