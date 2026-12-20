@@ -147,6 +147,54 @@ export async function redactar(
   };
 }
 
+// --- Reconocer una redacción ---------------------------------------------------------------
+//
+// Un aparato que bajó el cuaderno de la nube guarda los apuntes sensibles **redactados**: mismo
+// identificador y mismo `seq` que el original del teléfono, otra carga. Restaurar después una
+// copia de ese teléfono trae el original con el mismo identificador, y el almacén lo tomaba por
+// corrupción. No lo es: el original es la versión completa del mismo apunte.
+//
+// La prueba de parentesco no es un parecido sino la propia redacción: `r` es redacción de `o` si
+// redactar `o` con alguna de las combinaciones posibles da, byte a byte, la carga de `r`. Las
+// combinaciones son pocas (política × alcance de posiciones × recorridos) y cualquier redacción
+// que haya podido subir sale de una de ellas, también la tardía. El resto del suceso, idéntico.
+
+const COLUMNAS_FIJAS = [
+  'cuaderno_id', 'dispositivo_id', 'hlc', 'seq', 'registrado_en', 'tipo', 'tipo_version',
+  'sujeto_tipo', 'sujeto_id', 'anterior_sha256',
+] as const;
+
+const POLITICAS: readonly Sensibilidad[] = ['publico', 'difuso_1km', 'difuso_10km', 'retenido'];
+
+/** ¿Es `r` lo que sube de `o` con alguna combinación de alcance y política? Ninguno de los dos
+ * se verifica aquí contra su hash: eso lo hace el almacén antes de llamar. */
+export function esRedaccionDe(r: Suceso, o: Suceso): boolean {
+  if (r.suceso_id !== o.suceso_id || r.carga === o.carga) return false;
+  for (const c of COLUMNAS_FIJAS) if (r[c] !== o[c]) return false;
+  for (const posiciones of ['segun_politica', 'ninguna'] as const) {
+    for (const recorridos of [false, true]) {
+      for (const politica of POLITICAS) {
+        let nueva: Record<string, unknown> | null;
+        try {
+          nueva = cargaRedactada(o, { posiciones, recorridos, archivos: true }, () => politica);
+        } catch {
+          return false; // carga ilegible: no es el original de nada
+        }
+        if (nueva !== null && canonico(nueva) === r.carga) return true;
+      }
+    }
+  }
+  return false;
+}
+
+/** El conciliador del almacén del cliente (nucleo/registro-ts/almacen.ts, `Conciliador`). Lo
+ * guardado redactado cede ante su original; el original guardado se queda ante su redacción. */
+export function conciliarRedaccion(guardado: Suceso, llega: Suceso): 'quedarse' | 'sustituir' | 'conflicto' {
+  if (esRedaccionDe(guardado, llega)) return 'sustituir';
+  if (esRedaccionDe(llega, guardado)) return 'quedarse';
+  return 'conflicto';
+}
+
 /** Los tipos de suceso que cambian la política de una ocurrencia: al subir uno, lo ya subido de
  * esa ocurrencia hay que volver a mirarlo (motor.ts, «redacción tardía»). */
 export function cambiaPolitica(s: Suceso): boolean {

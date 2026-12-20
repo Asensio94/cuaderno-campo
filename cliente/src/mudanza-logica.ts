@@ -11,6 +11,7 @@
 
 import type { CopiaLeida } from '../../nucleo/registro-ts/copia.ts';
 import type { Suceso } from '../../nucleo/registro-ts/suceso.ts';
+import { esRedaccionDe } from './sinc/redaccion.ts';
 
 export interface Comprobacion {
   readonly sucesos: { readonly enCopia: number; readonly presentes: number; readonly faltan: number; readonly distintos: number };
@@ -41,8 +42,11 @@ export async function comprobarCopia(copia: CopiaLeida, aparato: Aparato): Promi
   for (const s of copia.sucesos) {
     const mio = aqui.get(s.suceso_id);
     if (!mio) continue;
-    // El mismo identificador con otra carga no es «presente»: es otra cosa con su nombre.
-    if (mio.carga_sha256 !== s.carga_sha256 || mio.seq !== s.seq || mio.dispositivo_id !== s.dispositivo_id) {
+    // El mismo identificador con otra carga no es «presente»: es otra cosa con su nombre. Salvo
+    // que la copia traiga la versión redactada de lo que aquí está entero (una copia sacada de
+    // un aparato que bajó el cuaderno de la nube): está, y más completo.
+    const igual = mio.carga_sha256 === s.carga_sha256 && mio.seq === s.seq && mio.dispositivo_id === s.dispositivo_id;
+    if (!igual && !esRedaccionDe(s, mio)) {
       distintos += 1;
       continue;
     }

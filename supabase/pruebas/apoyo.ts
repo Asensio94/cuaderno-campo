@@ -12,6 +12,7 @@ import { createClient } from '@supabase/supabase-js';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { prepararArchivo } from '../../cliente/src/sinc/archivos.ts';
+import { conciliarRedaccion } from '../../cliente/src/sinc/redaccion.ts';
 import { remotoSupabase } from '../../cliente/src/sinc/remoto.ts';
 import type { Local, Remoto } from '../../cliente/src/sinc/motor.ts';
 import { Almacen } from '../../nucleo/registro-ts/almacen.ts';
@@ -166,7 +167,8 @@ async function sha256(b: ArrayBuffer): Promise<string> {
 
 /** Un almacén en memoria con su escritor: lo mismo que hay en el teléfono, sin teléfono. */
 export async function aparato(cuaderno: string, dispositivo: string): Promise<Aparato> {
-  const almacen = await Almacen.abrir(await abrirSqliteNode());
+  // Como el del teléfono (cliente/src/almacen/worker.ts), con el mismo conciliador.
+  const almacen = await Almacen.abrir(await abrirSqliteNode(), { conciliador: conciliarRedaccion });
   const medios = new Map<string, Blob>();
   let escritor: Escritor | null = null;
   const local: Local = {

@@ -21,6 +21,7 @@ import { AccessHandlePoolVFS } from 'wa-sqlite/src/examples/AccessHandlePoolVFS.
 import { Almacen } from '../../../nucleo/registro-ts/almacen.ts';
 import type { Escritor } from '../../../nucleo/registro-ts/escritor.ts';
 import { abrirWaSqlite } from '../../../nucleo/registro-ts/sqlite-wa.ts';
+import { conciliarRedaccion } from '../sinc/redaccion.ts';
 import type { Suceso } from '../../../nucleo/registro-ts/suceso.ts';
 import {
   ESQUEMA_TAXON,
@@ -101,7 +102,9 @@ async function abrirAlmacen(): Promise<Almacen> {
       // `synchronous = FULL` sí, por lo de siempre: es un teléfono y se queda sin batería.
       pragmas: ['PRAGMA synchronous = FULL'],
     });
-    const a = await Almacen.abrir(bd);
+    // Un apunte redactado que bajó de la nube cede ante su original cuando este llega (una
+    // copia del teléfono restaurada después de vincular): sinc/redaccion.ts.
+    const a = await Almacen.abrir(bd, { conciliador: conciliarRedaccion });
     // El árbol de taxones es dato derivado y va fuera del esquema del registro (taxones.ts).
     await bd.ejecutar(ESQUEMA_TAXON);
     return a;

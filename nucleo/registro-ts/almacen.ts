@@ -64,18 +64,68 @@ export interface Informe {
   readonly nuevos: number;
   readonly repetidos: number;
   readonly reconstruida: boolean;
+  /** Sucesos guardados cuya carga se cambió por la que llegaba (ver `Conciliador`). Solo
+   * aparece si hubo alguno. */
+  readonly sustituidos?: number;
 }
+
+/** Qué hacer con un suceso que llega con el identificador de uno guardado y otra carga.
+ *
+ * `quedarse`: lo guardado vale más; el que llega cuenta como repetido.
+ * `sustituir`: el que llega es la versión completa de lo guardado. El registro no cambia —es
+ * añadido y lo guardan dos disparadores—: la versión completa se guarda al lado, en
+ * `cdc_original`, y las lecturas la toman de la vista `suceso_vigente`.
+ * `conflicto`: corrupción o falsificación; la ingesta entera se para, como siempre.
+ *
+ * El núcleo no sabe por qué dos cargas pueden ser legítimamente distintas con un mismo
+ * identificador: eso es de quien sincroniza (la redacción de posiciones de cliente/src/sinc/).
+ * Sin conciliador, todo es `conflicto`, no se crea nada y el almacén es el gemelo exacto del de
+ * Python. */
+export type Decision = 'quedarse' | 'sustituir' | 'conflicto';
+export type Conciliador = (guardado: Suceso, llega: Suceso) => Decision;
+
+/** La superposición. Contabilidad local de este aparato, no un dato del cuaderno: por eso no es
+ * una migración compartida con Python, que nunca recibe apuntes redactados. Tampoco se borra
+ * nada de ella: deshacer marca `retirado_en`, y lo retirado puede volver. */
+const SUPERPOSICION = `
+CREATE TABLE IF NOT EXISTS "cdc_original" (
+  suceso_id        TEXT NOT NULL REFERENCES suceso(suceso_id),
+  carga            TEXT NOT NULL,
+  carga_sha256     TEXT NOT NULL,
+  sustituye_sha256 TEXT NOT NULL,
+  guardado_en      TEXT NOT NULL,
+  retirado_en      TEXT,
+  PRIMARY KEY (suceso_id, carga_sha256)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS "cdc_original_vigente" ON "cdc_original" (suceso_id) WHERE retirado_en IS NULL;
+CREATE VIEW IF NOT EXISTS "suceso_vigente" AS
+  SELECT s.suceso_id, s.cuaderno_id, s.dispositivo_id, s.hlc, s.seq, s.registrado_en, s.tipo,
+         s.tipo_version, s.sujeto_tipo, s.sujeto_id,
+         COALESCE(o.carga, s.carga) AS carga,
+         COALESCE(o.carga_sha256, s.carga_sha256) AS carga_sha256,
+         s.anterior_sha256
+    FROM suceso s
+    LEFT JOIN "cdc_original" o ON o.suceso_id = s.suceso_id AND o.retirado_en IS NULL;
+`;
 
 export class Almacen {
   readonly bd: BaseDatos;
+  private readonly conciliador: Conciliador | undefined;
+  /** De dónde se leen los sucesos: el registro tal cual, o con la superposición encima. */
+  private fuente = 'suceso';
 
-  constructor(bd: BaseDatos) {
+  constructor(bd: BaseDatos, opciones: { conciliador?: Conciliador } = {}) {
     this.bd = bd;
+    this.conciliador = opciones.conciliador;
   }
 
-  static async abrir(bd: BaseDatos): Promise<Almacen> {
-    const almacen = new Almacen(bd);
+  static async abrir(bd: BaseDatos, opciones: { conciliador?: Conciliador } = {}): Promise<Almacen> {
+    const almacen = new Almacen(bd, opciones);
     await almacen.crearSiHaceFalta();
+    if (opciones.conciliador) {
+      await bd.ejecutar(SUPERPOSICION);
+      almacen.fuente = 'suceso_vigente';
+    }
     return almacen;
   }
 
@@ -134,7 +184,7 @@ export class Almacen {
    * registro y no de un sitio que pueda desincronizarse de él. */
   async escritor(cuadernoId: string, dispositivoId: string): Promise<Escritor> {
     const ultimo = await this.bd.una(
-      'SELECT hlc, seq, carga_sha256 FROM suceso WHERE dispositivo_id = ? ORDER BY seq DESC LIMIT 1',
+      `SELECT hlc, seq, carga_sha256 FROM ${this.fuente} WHERE dispositivo_id = ? ORDER BY seq DESC LIMIT 1`,
       [dispositivoId],
     );
     if (!ultimo) return new Escritor(cuadernoId, dispositivoId);
@@ -164,23 +214,64 @@ export class Almacen {
     }
 
     return this.bd.transaccion(async () => {
-      const nuevos = await this.insertar(lote);
+      const { nuevos, sustituciones } = await this.insertar(lote);
+      const repetidos = lote.length - nuevos.length - sustituciones.length;
+      if (sustituciones.length) {
+        await this.sustituir(sustituciones);
+        // Cambió la carga de sucesos ya plegados: el incremental no sirve.
+        await this.reconstruirAqui();
+        return { nuevos: nuevos.length, repetidos, reconstruida: true, sustituidos: sustituciones.length };
+      }
       if (!nuevos.length) {
         return { nuevos: 0, repetidos: lote.length, reconstruida: false };
       }
       const reconstruida = await this.proyectarNuevos(nuevos);
-      return { nuevos: nuevos.length, repetidos: lote.length - nuevos.length, reconstruida };
+      return { nuevos: nuevos.length, repetidos, reconstruida };
+    });
+  }
+
+  private async sustituir(pares: readonly (readonly [Suceso, Suceso])[]): Promise<void> {
+    const cuando = ahora();
+    for (const [guardado, llega] of pares) {
+      // Lo vigente pasa a retirado y entra la versión nueva; si ya estuvo y se retiró, vuelve.
+      await this.bd.correr(
+        'UPDATE "cdc_original" SET retirado_en = ? WHERE suceso_id = ? AND retirado_en IS NULL',
+        [cuando, guardado.suceso_id],
+      );
+      await this.bd.correr(
+        'INSERT INTO "cdc_original" (suceso_id, carga, carga_sha256, sustituye_sha256, guardado_en, retirado_en)' +
+          ' VALUES (?, ?, ?, ?, ?, NULL)' +
+          ' ON CONFLICT (suceso_id, carga_sha256) DO UPDATE SET retirado_en = NULL',
+        [llega.suceso_id, llega.carga, llega.carga_sha256, guardado.carga_sha256, cuando],
+      );
+    }
+  }
+
+  /** Vuelve a leer el registro tal cual llegó: retira toda superposición vigente y repliega. No
+   * borra nada; una restauración posterior la reactiva. Devuelve cuántas retiró. */
+  async deshacerSustituciones(): Promise<number> {
+    if (this.fuente === 'suceso') return 0;
+    return this.bd.transaccion(async () => {
+      const fila = await this.bd.una('SELECT COUNT(*) AS n FROM "cdc_original" WHERE retirado_en IS NULL');
+      const n = Number(fila?.n ?? 0);
+      if (!n) return 0;
+      await this.bd.correr('UPDATE "cdc_original" SET retirado_en = ? WHERE retirado_en IS NULL', [ahora()]);
+      await this.reconstruirAqui();
+      return n;
     });
   }
 
   /** Inserta los que no estaban. Los repetidos idénticos se ignoran (P3); un mismo
-   * identificador con contenido distinto es corrupción y para la ingesta. */
-  private async insertar(lote: readonly Suceso[]): Promise<Suceso[]> {
+   * identificador con contenido distinto es corrupción y para la ingesta, salvo que el
+   * conciliador lo reconozca (ver `Conciliador`). */
+  private async insertar(
+    lote: readonly Suceso[],
+  ): Promise<{ nuevos: Suceso[]; sustituciones: (readonly [Suceso, Suceso])[] }> {
     const existentes = new Map<string, Suceso>();
     for (const trozo of trozos(lote.map((s) => s.suceso_id), TROZO)) {
       const hueco = trozo.map(() => '?').join(',');
       for (const fila of await this.bd.todas(
-        `SELECT * FROM suceso WHERE suceso_id IN (${hueco})`,
+        `SELECT * FROM ${this.fuente} WHERE suceso_id IN (${hueco})`,
         trozo,
       )) {
         const s = sucesoDeFila(fila);
@@ -190,14 +281,34 @@ export class Almacen {
 
     const nuevos: Suceso[] = [];
     const vistos = new Map<string, Suceso>();
+    const sustituciones = new Map<string, readonly [Suceso, Suceso]>();
+    const distinto = (s: Suceso): never => {
+      throw new ErrorAlmacen(
+        `${s.suceso_id}: ya está en el registro con contenido distinto. ` +
+          'El registro es añadido: esto es corrupción o falsificación, no un reintento.',
+      );
+    };
     for (const s of lote) {
-      const ya = existentes.get(s.suceso_id) ?? vistos.get(s.suceso_id);
-      if (ya !== undefined) {
-        if (!mismoSuceso(ya, s)) {
-          throw new ErrorAlmacen(
-            `${s.suceso_id}: ya está en el registro con contenido distinto. ` +
-              'El registro es añadido: esto es corrupción o falsificación, no un reintento.',
-          );
+      const sustituido = sustituciones.get(s.suceso_id);
+      const guardado = sustituido ? sustituido[1] : existentes.get(s.suceso_id);
+      if (guardado !== undefined) {
+        if (mismoSuceso(guardado, s)) continue;
+        const decision = this.conciliador?.(guardado, s) ?? 'conflicto';
+        if (decision === 'conflicto') distinto(s);
+        if (decision === 'sustituir') {
+          sustituciones.set(s.suceso_id, [sustituido ? sustituido[0] : guardado, s]);
+        }
+        continue;
+      }
+      const visto = vistos.get(s.suceso_id);
+      if (visto !== undefined) {
+        if (mismoSuceso(visto, s)) continue;
+        // Dos versiones en el mismo lote: entra la que el conciliador prefiera, una sola vez.
+        const decision = this.conciliador?.(visto, s) ?? 'conflicto';
+        if (decision === 'conflicto') distinto(s);
+        if (decision === 'sustituir') {
+          vistos.set(s.suceso_id, s);
+          nuevos[nuevos.indexOf(visto)] = s;
         }
         continue;
       }
@@ -211,7 +322,9 @@ export class Almacen {
         ` VALUES (${COLUMNAS_SUCESO.map(() => '?').join(',')})`,
       nuevos.map((s) => COLUMNAS_SUCESO.map((c) => s[c] as Valor)),
     );
-    return nuevos;
+    // Un par que se deshace a sí mismo (A→B y luego B→A en el mismo lote) no es sustitución.
+    const reales = [...sustituciones.values()].filter(([antes, despues]) => !mismoSuceso(antes, despues));
+    return { nuevos, sustituciones: reales };
   }
 
   /** `seq` contiguo por dispositivo. Un hueco significa que falta un suceso, y sin él la
@@ -352,7 +465,7 @@ export class Almacen {
 
   /** Todo el registro, en orden de HLC. Lo usa la reconstrucción. */
   async todos(): Promise<Suceso[]> {
-    return (await this.bd.todas('SELECT * FROM suceso ORDER BY hlc, suceso_id')).map(sucesoDeFila);
+    return (await this.bd.todas(`SELECT * FROM ${this.fuente} ORDER BY hlc, suceso_id`)).map(sucesoDeFila);
   }
 
   /** El último `seq` que tengo de ese dispositivo. Es el cursor de sincronización. */
@@ -368,7 +481,7 @@ export class Almacen {
   async desde(dispositivoId: string, desdeSeq: number, limite = 1000): Promise<Suceso[]> {
     return (
       await this.bd.todas(
-        'SELECT * FROM suceso WHERE dispositivo_id = ? AND seq > ? ORDER BY seq LIMIT ?',
+        `SELECT * FROM ${this.fuente} WHERE dispositivo_id = ? AND seq > ? ORDER BY seq LIMIT ?`,
         [dispositivoId, desdeSeq, limite],
       )
     ).map(sucesoDeFila);

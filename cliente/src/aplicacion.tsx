@@ -44,6 +44,7 @@ import type {
 } from './campo.ts';
 import { FormularioCaracteres, ResumenCaracteres, gruposApuntados } from './caracteres.tsx';
 import { exportarCopia, importarCopia } from './copia.ts';
+import { describirDescartes } from './rescate.ts';
 import type { Restaurada } from './copia.ts';
 import { useGps } from './gps.ts';
 import type { EstadoGps } from './gps.ts';
@@ -437,6 +438,11 @@ function describirRestauracion(r: Restaurada): string {
     `${plural(r.sucesosNuevos, 'suceso nuevo', 'sucesos nuevos')}` +
       (r.sucesosRepetidos ? ` (${r.sucesosRepetidos} ya estaban)` : ''),
   ];
+  if (r.sucesosRecuperados) {
+    partes.push(
+      `${plural(r.sucesosRecuperados, 'apunte recupera', 'apuntes recuperan')} la posición exacta o los datos de la foto que la nube no guarda`,
+    );
+  }
   if (r.mediosGuardados || r.mediosYaEstaban) {
     partes.push(
       `${plural(r.mediosGuardados, 'medio guardado', 'medios guardados')}` +
@@ -453,7 +459,7 @@ function describirRestauracion(r: Restaurada): string {
     varios: ' La copia traía varios cuadernos.',
     ninguno: '',
   }[r.cuaderno];
-  return `Restaurados ${partes.join(', ')}.${cuaderno}`;
+  return `Restaurados ${partes.join(', ')}.${cuaderno}${describirDescartes(r.descartes)}`;
 }
 
 /** El botón de restaurar con su selector de fichero escondido. Sirve en el alta —un teléfono

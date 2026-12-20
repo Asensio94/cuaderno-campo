@@ -10,6 +10,8 @@ import { empaquetarCopia, leerCopia } from '../../nucleo/registro-ts/copia.ts';
 
 import { adoptarCuaderno, almacen, cuadernoId, dispositivoId } from './campo.ts';
 import { guardar, leer, sha256 } from './medios.ts';
+import { ingerirRescatando } from './rescate.ts';
+import type { Descarte } from './rescate.ts';
 
 export interface Exportada {
   readonly nombre: string;
@@ -90,6 +92,10 @@ export async function exportarCopia(nombreCuaderno: string): Promise<Exportada> 
 export interface Restaurada {
   readonly sucesosNuevos: number;
   readonly sucesosRepetidos: number;
+  /** Apuntes que aquí estaban redactados (bajaron de la nube) y ahora se leen con su original. */
+  readonly sucesosRecuperados: number;
+  /** Lo que no se pudo restaurar de una copia dañada (rescate.ts). Vacío si estaba sana. */
+  readonly descartes: readonly Descarte[];
   readonly mediosGuardados: number;
   readonly mediosYaEstaban: number;
   readonly mediosCorruptos: number;
@@ -102,10 +108,11 @@ export interface Restaurada {
 const TIPO_CUADERNO = 'cuaderno.declarado';
 
 /** Restaura una copia. Es la ingesta normal: idempotente, con la cadena de `seq` comprobada y
- * cada medio verificado contra su hash antes de guardarse. Nada se borra ni se pisa. */
+ * cada medio verificado contra su hash antes de guardarse. Nada se borra ni se pisa. Si la copia
+ * está dañada, entra lo sano de cada aparato y se dice qué no (rescate.ts). */
 export async function importarCopia(fichero: Blob): Promise<Restaurada> {
   const copia = await leerCopia(fichero);
-  const informe = await almacen.anadir(copia.sucesos, { verificar: true });
+  const informe = await ingerirRescatando(copia.sucesos, (s, o) => almacen.anadir(s, o));
 
   let guardados = 0;
   let ya = 0;
@@ -143,6 +150,8 @@ export async function importarCopia(fichero: Blob): Promise<Restaurada> {
   return {
     sucesosNuevos: informe.nuevos,
     sucesosRepetidos: informe.repetidos,
+    sucesosRecuperados: informe.sustituidos,
+    descartes: informe.descartes,
     mediosGuardados: guardados,
     mediosYaEstaban: ya,
     mediosCorruptos: corruptos,

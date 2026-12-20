@@ -120,11 +120,8 @@ cuadernos nunca comparten almacén. Cambiar de cuaderno recarga la aplicación.
 
 ## Límites conocidos
 
-- **Un aparato que bajó el cuaderno de la nube no puede restaurar después una copia del
-  teléfono de origen.** Los apuntes redactados tienen el mismo identificador y otro contenido, y
-  la restauración se detiene al verlo, sin tocar nada. El orden que funciona es el contrario:
-  restaurar la copia primero y vincular después. Afecta a la mudanza de dirección y a recuperar
-  originales tras perder el teléfono. Arreglarlo pide tocar el núcleo del registro.
+- ~~Un aparato que bajó el cuaderno de la nube no puede restaurar después una copia del
+  teléfono de origen.~~ **Resuelto** (ver «Restaurar después de vincular», abajo).
 - Un apunte que un aparato no entiende (de una versión más nueva) detiene el registro del
   aparato que lo escribió en ese aparato, y se avisa. El resto sigue.
 - El conflicto lo detecta un solo lado; el otro lo ve por el aviso del servidor.
@@ -138,3 +135,36 @@ cuadernos nunca comparten almacén. Cambiar de cuaderno recarga la aplicación.
   copias.
 - La sincronización corre con la aplicación abierta; no hay sincronización en segundo plano.
 - Una foto en HEIC no sube.
+
+## Restaurar después de vincular
+
+Un aparato que bajó el cuaderno de la nube guarda los apuntes sensibles **redactados**: el mismo
+identificador y el mismo `seq` que el original del teléfono, con otra carga. Al restaurar
+después una copia de ese teléfono llega el original con el mismo identificador. Antes, el
+almacén lo tomaba por corrupción y paraba la restauración entera.
+
+- **El registro no cambia.** `suceso` sigue siendo de solo añadir, con sus dos disparadores. El
+  original se guarda al lado, en `cdc_original`, y las lecturas del almacén (`todos`, `desde`,
+  el escritor y la comprobación de repetidos) lo toman de la vista `suceso_vigente`. La
+  proyección se repliega entera.
+- **Parentesco exacto.** Un apunte que llega sustituye a uno guardado solo si redactar el que
+  llega reproduce byte a byte la carga guardada, con alguna de las 16 combinaciones de política
+  (4), alcance de posiciones (2) y recorridos (2), y con todos los demás campos idénticos
+  (`esRedaccionDe` en `cliente/src/sinc/redaccion.ts`). Al revés, si lo guardado es el original
+  y llega su redacción, se queda el original y cuenta como repetido. Cualquier otra diferencia
+  sigue siendo conflicto, y la ingesta se para sin escribir nada.
+- **Reversible.** `Almacen.deshacerSustituciones()` marca la superposición como retirada sin
+  borrarla; una restauración posterior la reactiva.
+- **Sin duplicados.** No entra ninguna fila nueva en `suceso` por una sustitución. Lo que el
+  teléfono apuntó y nunca subió entra como nuevo, con su `seq`, y el aparato que restauró lo
+  sube redactado en su siguiente ciclo.
+- **Compatible.** Sin conciliador, el almacén se comporta como el gemelo de Python, que nunca
+  recibe apuntes redactados; la superposición solo existe en el cliente. Las copias antiguas se
+  restauran igual que antes.
+- **Copias dañadas** (`cliente/src/rescate.ts`). Si la copia entera no entra, se intenta aparato
+  por aparato: de cada uno entra lo que va hasta el primer apunte que no cuadra con su huella o
+  hasta el primer hueco. Lo descartado se enseña con el aparato y el número de apunte.
+
+Pruebas: `cliente/src/sinc/restaurar.test.ts` (sin servidor) y
+`supabase/pruebas/recuperacion.test.ts` (pila local: teléfono perdido, teléfono nuevo, copia,
+subida de lo pendiente, tercer aparato; copia más antigua que la nube).
