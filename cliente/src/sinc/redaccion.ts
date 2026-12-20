@@ -9,7 +9,7 @@
 //      entero (del orden de 100 km), que es lo mínimo que el registro admite porque la latitud
 //      y la longitud son campos obligatorios.
 //   2. Los metadatos de una foto (`cdc:exif`: posición de la cámara, modelo, hora) no suben
-//      nunca. El fichero sube aparte y también sin ellos (saneado.ts).
+//      nunca. El fichero sube aparte y también sin ellos (metadatos.ts).
 //   3. Los recorridos (la traza GPS de una salida) no suben salvo que el alcance lo diga.
 //
 // Con el alcance `posiciones: 'ninguna'` toda posición se trata como retenida.

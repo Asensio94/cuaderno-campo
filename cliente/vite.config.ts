@@ -7,11 +7,17 @@ import { VitePWA } from 'vite-plugin-pwa';
 // GitHub Pages sirve el proyecto colgando de `/cuaderno-campo/`, no de la raiz del dominio, y
 // eso hay que decirselo a Vite: si no, el HTML pide `/assets/...` y ahi no hay nada. La misma
 // ruta manda en el ambito del trabajador de servicio y en el `start_url` del manifiesto.
-const BASE = '/cuaderno-campo/';
+// En un dominio propio la aplicación cuelga de la raíz: `VITE_BASE=/` (docs/mudanza.md).
+const BASE = process.env.VITE_BASE || '/cuaderno-campo/';
+// La edición comercial no lleva el ejecutor de BirdNET V2.4 ni TensorFlow.js (src/edicion.ts).
+const COMERCIAL = process.env.VITE_EDICION === 'comercial';
 
 export default defineConfig({
   base: BASE,
   root: 'cliente',
+  resolve: {
+    alias: COMERCIAL ? [{ find: /^\.\/ejecutor-tfjs\.ts$/, replacement: './ejecutor-ausente.ts' }] : [],
+  },
   server: { fs: { allow: ['..'] } },
   // OPFS con manejadores síncronos solo existe en un trabajador, y crear uno con módulos
   // requiere estas cabeceras en desarrollo igual que en producción.

@@ -11,7 +11,10 @@
 // Vive fuera del directorio del almacén a propósito: `AccessHandlePoolVFS` es dueño del suyo y
 // se reserva los nombres de sus ficheros.
 
-const DIRECTORIO = 'medios';
+import { directorio } from './perfil.ts';
+
+// El del perfil abierto; para el cuaderno de siempre, `medios`, como siempre (perfil.ts).
+const DIRECTORIO = directorio('medios');
 
 export class ErrorMedio extends Error {}
 

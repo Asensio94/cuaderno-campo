@@ -14,13 +14,15 @@ import type { ConsultaSerie, PuntoSerie } from '../../nucleo/registro-ts/taxones
 import type { Posicion } from './gps.ts';
 import * as exif from './exif.ts';
 import { guardar } from './medios.ts';
+import { clave, nombreAlmacen } from './perfil.ts';
 
-export const almacen = conectar('campo');
+// El almacén del perfil abierto (perfil.ts). Para el cuaderno de siempre, `campo`, como siempre.
+export const almacen = conectar(nombreAlmacen());
 
 // --- Identidad del que escribe --------------------------------------------------------
 
-const CLAVE_DISPOSITIVO = 'cdc.dispositivo';
-const CLAVE_CUADERNO = 'cdc.cuaderno';
+const CLAVE_DISPOSITIVO = clave('cdc.dispositivo');
+const CLAVE_CUADERNO = clave('cdc.cuaderno');
 
 /** El identificador del dispositivo va dentro de cada HLC y es la clave del `seq`, que es el
  * cursor de sincronización. Dos aparatos con el mismo identificador emitirían dos sucesos
@@ -221,6 +223,40 @@ export async function anotar(a: Anotacion): Promise<string> {
     });
   }
   return ocurrencia;
+}
+
+/** Otra foto, u otro audio, para una observación que ya existe: la seta por arriba, por abajo y
+ * cortada son tres fotos de la misma observación. Igual que en `anotar`: primero el fichero,
+ * luego el suceso. */
+export async function adjuntarMedio(
+  ocurrenciaId: string,
+  blob: Blob,
+  tipo: 'StillImage' | 'Sound' = 'StillImage',
+): Promise<string> {
+  const medio = await guardar(blob);
+  const metadatos = tipo === 'StillImage' ? await exif.leer(blob) : null;
+  const id = nuevoId();
+  await emitir('medio.adjuntado', id, {
+    'dwc:occurrenceID': ocurrenciaId,
+    'dc:type': tipo,
+    'dcterms:format': medio.formato,
+    'cdc:hashSha256': medio.hash,
+    'cdc:bytes': medio.bytes,
+    'cdc:rutaLocal': `medios/${medio.hash}`,
+    'dcterms:created': metadatos?.disparadaEn ?? new Date().toISOString(),
+    ...(metadatos ? { 'cdc:exif': metadatos.campos } : {}),
+  });
+  return id;
+}
+
+/** Quitar un medio de la observación. No borra el fichero ni el suceso: lo marca. */
+export async function desadjuntarMedio(medioId: string): Promise<void> {
+  await emitir('medio.desadjuntado', medioId, {});
+}
+
+/** Reescribir una nota: otro suceso, la anterior sigue en el registro. */
+export async function revisarNota(notaId: string, cuerpo: string): Promise<void> {
+  await emitir('nota.revisada', notaId, { 'cdc:cuerpoMarkdown': cuerpo });
 }
 
 /** Una nota. No exige posición a propósito: bajo el hayedo puede no haber arreglo en diez

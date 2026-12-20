@@ -6,7 +6,7 @@
 // Node no hay lienzo y se pasa una de mentira.
 
 import type { ArchivoPreparado } from './motor.ts';
-import { ErrorSaneado, sanear, sanearWav } from './saneado.ts';
+import { ErrorSaneado, sanear, sanearWav } from './metadatos.ts';
 
 export type Miniaturista = (foto: Blob) => Promise<Uint8Array | null>;
 
