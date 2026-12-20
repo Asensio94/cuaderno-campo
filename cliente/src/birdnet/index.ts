@@ -6,22 +6,32 @@
 // porque `decodeAudioData` no existe dentro de un trabajador: un `OfflineAudioContext` a 48 kHz
 // remuestrea de paso a lo que esperan los pesos.
 //
-// Las hipótesis se firman `birdnet-tfjs` (§15.21): los mismos pesos que el trabajador de Python,
-// otro ejecutor. Ninguna se acepta aquí (restricción 3).
+// Dos versiones de pesos, dos ejecutores, una sola cara (§15.21, §15.24):
+//
+//   - V2.4 en TensorFlow.js (`trabajador.ts`), firma `birdnet-tfjs`: los mismos pesos que el
+//     trabajador de Python, otro ejecutor.
+//   - BirdNET+ V3.0 en ONNX Runtime (`trabajador-onnx.ts`), firma `birdnet-onnx`: el paquete
+//     «BirdNET Live» de BirdNET, a 32 kHz, con su geomodelo V3.0.5 de filtro.
+//
+// Qué ejecutor se usa lo dice la cabecera del paquete instalado (`ejecutor`); con los dos
+// dentro, gana el de pesos más nuevos (`paqueteDe`). Ninguna hipótesis se acepta aquí
+// (restricción 3).
 
-import etiquetasUrl from '../../../datos/birdnet/V2.4/etiquetas.tsv?url';
-import versionUrl from '../../../datos/birdnet/V2.4/version.json?url';
+import etiquetasV24Url from '../../../datos/birdnet/V2.4/etiquetas.tsv?url';
+import versionV24Url from '../../../datos/birdnet/V2.4/version.json?url';
+import etiquetasV30Url from '../../../datos/birdnet/V3.0/etiquetas.tsv?url';
+import versionV30Url from '../../../datos/birdnet/V3.0/version.json?url';
 
 import { anotarAnalisisAcustico } from '../campo.ts';
 import type { Medio, Observacion } from '../campo.ts';
 import { leer } from '../medios.ts';
 import { abrir, paqueteDe } from '../modelos/paquete.ts';
 import type { Paquete } from '../modelos/paquete.ts';
-import { HZ, IDENTIFICADO_POR, analizar, parsearEtiquetas, semanaBirdnet } from './logica.ts';
+import { HZ, IDENTIFICADO_POR, IDENTIFICADO_POR_ONNX, analizar, parsearEtiquetas, semanaBirdnet } from './logica.ts';
 import type { Analisis, Contexto, Etiqueta, Ventana } from './logica.ts';
 import type { Cargado, Peticion, Progreso, Respuesta } from './mensajes.ts';
 
-export { IDENTIFICADO_POR } from './logica.ts';
+export { IDENTIFICADO_POR, IDENTIFICADO_POR_ONNX } from './logica.ts';
 
 export class ErrorBirdnet extends Error {}
 
@@ -32,10 +42,19 @@ const MODELO = 'birdnet';
 
 export const modeloInstalado = (): Promise<Paquete | null> => paqueteDe(MODELO);
 
+type Ejecutor = 'tfjs' | 'onnx';
+
+const ejecutorDe = (p: Paquete | null | undefined): Ejecutor => (p?.cabecera?.ejecutor === 'onnx' ? 'onnx' : 'tfjs');
+
+/** Quién firma lo que oiga este paquete. */
+export const firmaDe = (p: Paquete | null | undefined): string =>
+  ejecutorDe(p) === 'onnx' ? IDENTIFICADO_POR_ONNX : IDENTIFICADO_POR;
+
 /** Si este audio ya lo oyó este ejecutor: la hipótesis que lo cita es la marca de «ya oído»,
- * como en el trabajador de Python. */
-export function yaOido(o: Observacion, medio: Medio): boolean {
-  return o.identificaciones.some((i) => i.por === IDENTIFICADO_POR && i.medioId === medio.id);
+ * como en el trabajador de Python. Con otra firma —V2.4 frente a V3.0— no cuenta: son otros
+ * pesos y se puede volver a oír. */
+export function yaOido(o: Observacion, medio: Medio, por: string = IDENTIFICADO_POR): boolean {
+  return o.identificaciones.some((i) => i.por === por && i.medioId === medio.id);
 }
 
 // --- Las etiquetas y su versión ---------------------------------------------------------------
@@ -46,16 +65,31 @@ interface Version {
   versionArbolGbif: string;
 }
 
-let tabla: Promise<{ etiquetas: Map<string, Etiqueta>; version: Version }> | null = null;
+/** Una tabla por versión de pesos, en `datos/birdnet/<pesos>/`. La de un paquete que no esté
+ * aquí no se adivina: se dice. */
+const TABLAS: Record<string, { etiquetas: string; version: string }> = {
+  'V2.4': { etiquetas: etiquetasV24Url, version: versionV24Url },
+  'V3.0': { etiquetas: etiquetasV30Url, version: versionV30Url },
+};
 
-function tablaEtiquetas() {
-  tabla ??= (async () => {
-    const [v, tsv] = await Promise.all([
-      fetch(versionUrl).then((r) => r.json() as Promise<Version>),
-      fetch(etiquetasUrl).then((r) => r.text()),
-    ]);
-    return { etiquetas: parsearEtiquetas(tsv), version: v };
-  })();
+const tablas = new Map<string, Promise<{ etiquetas: Map<string, Etiqueta>; version: Version }>>();
+
+function tablaEtiquetas(pesos: string) {
+  const urls = TABLAS[pesos];
+  if (!urls) {
+    throw new ErrorBirdnet(`la aplicación no tiene tabla de etiquetas para los pesos ${pesos}; actualízala`);
+  }
+  let tabla = tablas.get(pesos);
+  if (!tabla) {
+    tabla = (async () => {
+      const [v, tsv] = await Promise.all([
+        fetch(urls.version).then((r) => r.json() as Promise<Version>),
+        fetch(urls.etiquetas).then((r) => r.text()),
+      ]);
+      return { etiquetas: parsearEtiquetas(tsv), version: v };
+    })();
+    tablas.set(pesos, tabla);
+  }
   return tabla;
 }
 
@@ -68,14 +102,26 @@ interface Espera {
 }
 
 let trabajador: Worker | null = null;
+let ejecutorActual: Ejecutor | null = null;
 let siguiente = 1;
 const esperas = new Map<number, Espera>();
-/** El paquete que tiene cargado el trabajador, para no volver a mandarle 82 MB. */
+/** El paquete que tiene cargado el trabajador, para no volver a mandarle 80 MB. */
 let cargado: { nombre: string; que: Cargado } | null = null;
 
-function conectar(): Worker {
-  if (trabajador) return trabajador;
-  const w = new Worker(new URL('./trabajador.ts', import.meta.url), { type: 'module', name: 'birdnet' });
+function crear(ejecutor: Ejecutor): Worker {
+  // Las dos URL escritas enteras: Vite solo empaqueta un trabajador si ve `new URL('…')` literal.
+  return ejecutor === 'onnx'
+    ? new Worker(new URL('./trabajador-onnx.ts', import.meta.url), { type: 'module', name: 'birdnet-onnx' })
+    : new Worker(new URL('./trabajador.ts', import.meta.url), { type: 'module', name: 'birdnet' });
+}
+
+function conectar(ejecutor: Ejecutor = ejecutorActual ?? 'tfjs'): Worker {
+  if (trabajador && ejecutorActual === ejecutor) return trabajador;
+  // Otro ejecutor: el trabajador anterior se tira entero, con su modelo en memoria.
+  trabajador?.terminate();
+  cargado = null;
+  ejecutorActual = ejecutor;
+  const w = crear(ejecutor);
   w.addEventListener('message', (suceso: MessageEvent<Respuesta>) => {
     const r = suceso.data;
     const e = esperas.get(r.id);
@@ -116,6 +162,7 @@ function llamar<T>(
 }
 
 async function asegurarCargado(paquete: Paquete, informar: Informar): Promise<Cargado> {
+  conectar(ejecutorDe(paquete));
   if (cargado && cargado.nombre === paquete.nombre && trabajador) return cargado.que;
   informar('leyendo el modelo');
   const abierto = await abrir(paquete.nombre);
@@ -130,9 +177,10 @@ async function asegurarCargado(paquete: Paquete, informar: Informar): Promise<Ca
 
 // --- El audio -------------------------------------------------------------------------------
 
-/** PCM mono a 48 kHz, venga el fichero como venga: el contexto remuestrea al decodificar. */
-async function decodificar(fichero: Blob): Promise<Float32Array> {
-  const contexto = new OfflineAudioContext({ numberOfChannels: 1, length: 1, sampleRate: HZ });
+/** PCM mono a la frecuencia de los pesos (48 kHz V2.4, 32 kHz V3.0), venga el fichero como
+ * venga: el contexto remuestrea al decodificar. */
+async function decodificar(fichero: Blob, hz: number = HZ): Promise<Float32Array> {
+  const contexto = new OfflineAudioContext({ numberOfChannels: 1, length: 1, sampleRate: hz });
   let buffer: AudioBuffer;
   try {
     buffer = await contexto.decodeAudioData(await fichero.arrayBuffer());
@@ -157,6 +205,8 @@ export interface Resultado {
   /** La versión de los pesos sin la V (`2.4`), como la escribe el trabajador de Python. */
   readonly version: string;
   readonly versionArbol: string;
+  /** La firma de las hipótesis: `birdnet-tfjs` o `birdnet-onnx`. */
+  readonly por: string;
 }
 
 /**
@@ -171,16 +221,16 @@ export async function analizarAudio(
 ): Promise<Resultado> {
   const paquete = await modeloInstalado();
   if (!paquete?.cabecera) throw new ErrorBirdnet('no hay ningún modelo de BirdNET en este aparato');
-  const { etiquetas, version } = await tablaEtiquetas();
-  if (paquete.cabecera.pesos !== version.pesos) {
+  const { etiquetas, version } = await tablaEtiquetas(paquete.cabecera.pesos);
+  if (paquete.cabecera.pesos !== version.pesos || paquete.cabecera.etiquetas !== version.etiquetas) {
     throw new ErrorBirdnet(
-      `el paquete trae los pesos ${paquete.cabecera.pesos} y la tabla de etiquetas de la aplicación es de ${version.pesos}`,
+      `el paquete trae los pesos ${paquete.cabecera.pesos} con ${paquete.cabecera.etiquetas} etiquetas y la tabla de la aplicación es de ${version.pesos} con ${version.etiquetas}`,
     );
   }
   const que = await asegurarCargado(paquete, informar);
 
   informar('leyendo el audio');
-  const pcm = await decodificar(fichero);
+  const pcm = await decodificar(fichero, paquete.cabecera.audio?.hz ?? HZ);
   const ventanas = await llamar<Ventana[]>('analizar', [pcm], [pcm.buffer], (p) => {
     if (typeof p === 'object') informar(`oyendo: ventana ${p.hecho + 1} de ${p.total}`);
   });
@@ -197,6 +247,7 @@ export async function analizarAudio(
     backend: que.backend,
     version: sinV,
     versionArbol: version.versionArbolGbif,
+    por: firmaDe(paquete),
   };
 }
 
@@ -237,7 +288,7 @@ export async function identificar(
     ocurrenciaId: o.id,
     medioId: medio.id,
     salidaId,
-    identificadoPor: IDENTIFICADO_POR,
+    identificadoPor: r.por,
     version: r.version,
     versionArbol: r.versionArbol,
     hipotesis: r.analisis.hipotesis,

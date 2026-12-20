@@ -16,6 +16,12 @@ import { Aviso, Hoja, Icono, plural } from './piezas.tsx';
 
 type Tarea = 'importar' | 'descargar' | 'borrar';
 
+/** BirdNET+ V3.0 va bajo Apache 2.0 y se publica con la aplicación, fuera de la precarga: el
+ * workflow de Pages lo empaqueta desde Zenodo (`datos/birdnet/empaquetar_v3.py`). Se trae una
+ * vez, con red, y a partir de ahí está en OPFS como cualquier otro paquete. */
+const BIRDNET_V3 = { fichero: 'modelos/birdnet-3.0.modelo', pesos: 'V3.0', mb: 75 };
+const urlBirdnetV3 = () => new URL(`${import.meta.env.BASE_URL}${BIRDNET_V3.fichero}`, location.href).href;
+
 export function PantallaModelos({ cerrar }: { cerrar: () => void }) {
   const [paquetes, setPaquetes] = useState<Paquete[] | null>(null);
   const [deFichas, setDeFichas] = useState<fichas.Paquete[] | null>(null);
@@ -59,17 +65,39 @@ export function PantallaModelos({ cerrar }: { cerrar: () => void }) {
     <Hoja titulo="Modelos y fichas" cerrar={cerrar}>
       <p className="tenue">
         Un modelo es un fichero, como un mapa: se mete una vez, en casa, y a partir de ahí los
-        audios se oyen y las fotos se miran sin cobertura. El de BirdNET se prepara en el ordenador
-        con <code>datos/birdnet/empaquetar.py</code> y pesa 82 MB; los de imagen —PlantCLEF 2024
-        para plantas, FungiTastic para hongos— con <code>datos/imagen/exportar.py</code>, y pesan
+        audios se oyen y las fotos se miran sin cobertura. BirdNET+ V3.0 viene con la aplicación
+        y se trae con un toque; los de imagen —PlantCLEF 2024 para plantas, FungiTastic para
+        hongos— se preparan en el ordenador con <code>datos/imagen/exportar.py</code>, y pesan
         entre 100 y 400 MB según la precisión que se elija.
       </p>
+
+      {paquetes !== null &&
+        !paquetes.some((p) => !p.parcial && p.cabecera?.modelo === 'birdnet' && p.cabecera.pesos === BIRDNET_V3.pesos) && (
+          <div className="tarjeta destacada">
+            <strong>BirdNET+ V3.0 · aves, anfibios, insectos y mamíferos por el sonido</strong>
+            <p className="tenue">
+              10.064 clases, con el filtro de qué especies cabe esperar en el sitio y la semana.
+              Unos {BIRDNET_V3.mb} MB: mejor con wifi. Apache 2.0, de la Universidad de Chemnitz y
+              el Cornell Lab of Ornithology.
+            </p>
+            <button
+              type="button"
+              className="principal"
+              disabled={trabajando !== null}
+              onClick={() => void conFallo('descargar', () => descargar(urlBirdnetV3(), contar))}
+            >
+              Traer BirdNET+ V3.0
+            </button>
+          </div>
+        )}
 
       {(paquetes ?? []).map((p) => (
         <div key={p.nombre} className="tarjeta mapa-item">
           <div className="mapa-elegir">
             <strong>
-              {p.cabecera ? `${p.cabecera.modelo} ${p.cabecera.pesos}` : p.nombre.replace(/\.modelo$/, '')}
+              {p.cabecera
+                ? `${p.cabecera.titulo ?? p.cabecera.modelo} ${p.cabecera.titulo?.includes(p.cabecera.pesos) ? '' : p.cabecera.pesos}`.trim()
+                : p.nombre.replace(/\.modelo$/, '')}
             </strong>
             <span className="tenue">
               {p.parcial
@@ -239,9 +267,10 @@ export function PantallaModelos({ cerrar }: { cerrar: () => void }) {
         </p>
       )}
       <p className="ayuda">
-        Los pesos de BirdNET son de terceros y van bajo CC BY-NC-SA 4.0: uso no comercial, y por
-        eso no vienen con la aplicación; los de FungiTastic, CC BY-NC 4.0, igual; los de PlantCLEF
-        2024 son CC BY 4.0 pero pesan demasiado para ir dentro. Cada paquete trae su licencia en la
+        Los pesos de BirdNET+ V3.0 van bajo Apache 2.0 y por eso se sirven con la aplicación; los
+        de BirdNET V2.4 eran CC BY-NC-SA 4.0 (uso no comercial) y siguen entrando solo desde un
+        fichero hecho en casa. Los de FungiTastic, CC BY-NC 4.0, igual; los de PlantCLEF 2024 son
+        CC BY 4.0 pero pesan demasiado para ir dentro. Cada paquete trae su licencia en la
         cabecera y se ve aquí. Los resúmenes de las fichas son de Wikipedia (CC BY-SA 4.0)
         y ya vienen saneados de casa. Los mapas, los modelos y las fichas son lo único que aquí se
         borra.

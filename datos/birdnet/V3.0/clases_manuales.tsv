@@ -1,0 +1,24 @@
+etiqueta	clase	nota
+Homo sapiens_Human	antropofonia	voz humana: es una clase de especie en V3.0, pero aquí es la señal de que hay personas en la grabación, no una hipótesis sobre la ocurrencia
+Bos taurus_Domestic Cattle	taxon_domestico	animal doméstico: señal del medio, no hipótesis sobre la ocurrencia
+Canis familiaris_Domestic Dog	taxon_domestico	animal doméstico: señal del medio, no hipótesis sobre la ocurrencia
+Capra hircus_Domestic Goat	taxon_domestico	animal doméstico: señal del medio, no hipótesis sobre la ocurrencia
+Equus caballus_Domestic Horse	taxon_domestico	animal doméstico: señal del medio, no hipótesis sobre la ocurrencia
+Felis catus_Domestic Cat	taxon_domestico	animal doméstico: señal del medio, no hipótesis sobre la ocurrencia
+Ovis aries_Domestic Sheep	taxon_domestico	animal doméstico: señal del medio, no hipótesis sobre la ocurrencia
+Gun_Gun	antropofonia
+Chainsaw_Chainsaw	antropofonia
+Aircraft_Aircraft	antropofonia
+Boat_Boat	antropofonia
+Explosion_Explosion	antropofonia
+Engine_Engine	antropofonia
+Fire_Fire	geofonia	BirdNET la agrupa en Geophony
+Fireworks_Fireworks	antropofonia
+Hammer_Hammer	antropofonia
+Motor vehicle_Motor vehicle	antropofonia
+Music_Music	antropofonia	BirdNET la agrupa aparte, en Music
+Power tool_Power tool	antropofonia
+Train_Train	antropofonia
+Sawing_Sawing	antropofonia
+Siren_Siren	antropofonia
+Vehicle horn_Vehicle horn	antropofonia

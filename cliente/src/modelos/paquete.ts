@@ -49,7 +49,8 @@ export interface Cabecera {
   readonly pesos: string;
   readonly etiquetas: number;
   readonly conMetadatos: boolean;
-  /** La licencia de los pesos. No es decoración: BirdNET es CC BY-NC-SA y hay que decirlo. */
+  /** La licencia de los pesos. No es decoración: BirdNET V2.4 es CC BY-NC-SA y hay que decirlo
+   * (V3.0, Apache 2.0). */
   readonly licencia: string;
   readonly atribucion: string;
   readonly partes: readonly Parte[];
@@ -77,6 +78,11 @@ export interface Cabecera {
   /** Cuándo se casaron las etiquetas con GBIF: `cdc:versionArbolGbif` de lo que resuelva. */
   readonly arbolGbif?: string;
   readonly cita?: string;
+
+  // Lo que añade BirdNET+ V3.0 (ONNX): a qué frecuencia y en qué ventanas espera el audio, y qué
+  // geomodelo hace de filtro. Un paquete de V2.4 no lo trae y se entiende 48 kHz y 3 s.
+  readonly audio?: { readonly hz: number; readonly segundosVentana: number };
+  readonly geomodelo?: string;
 }
 
 export interface Paquete {

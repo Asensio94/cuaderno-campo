@@ -1707,6 +1707,61 @@ es CC BY-NC 4.0: la misma restricción de uso no comercial que hereda BirdNET, d
 Ninguno de los dos va en el repositorio ni en Pages: 100–400 MB que se generan en casa y viajan
 por cable, y que con los mapas y los demás modelos son lo único que la aplicación borra.
 
+### 15.24 BirdNET+ V3.0: otros pesos, el mismo contrato, y por fin servidos con la aplicación
+
+*Qué cambia.* El 19 de noviembre de 2026 BirdNET publicó la versión final de V3.0 (Zenodo
+24362980, v3.0.1): 11.709 especies en el modelo global —9.788 aves, 802 insectos, 649 anfibios,
+419 mamíferos— y 16 clases de sonido no animal; audio a 32 kHz en vez de 48; y una precisión
+media en paisajes sonoros anotados (WABAD) del doble que V2.4 (0,552 frente a 0,272, medido por
+ellos). Y dos cosas que deciden el diseño: **los pesos van bajo Apache 2.0**, no CC BY-NC-SA, y
+el registro trae el paquete que el propio equipo prepara para un móvil («BirdNET Live», BNL).
+
+*Qué se usa.* El BNL tal cual, sin convertir: un ONNX de audio de 68 MB con 10.064 clases (las
+especies que el geomodelo puede predecir en algún sitio y semana, más las 16 de sonido),
+espectrograma dentro del grafo y la sigmoide incluida; el geomodelo V3.0.5 en ONNX (7 MB), con
+una salida por especie en el mismo índice que el modelo de audio; y el CSV de etiquetas.
+`datos/birdnet/empaquetar_v3.py` comprueba las huellas SHA-256 del zip y de cada fichero y los
+pega en el `.modelo` de siempre con tres partes (`modelo.onnx`, `geomodelo.onnx`,
+`labels.json`). La cabecera dice `ejecutor: onnx`, `audio: {hz: 32000, segundosVentana: 3}`.
+
+*El ejecutor.* `cliente/src/birdnet/trabajador-onnx.ts`, con ONNX Runtime Web, que ya viajaba
+con la aplicación por los modelos de imagen (§15.23): V3.0 no añade un tercer runtime. WebGPU si
+el modelo arranca en él y da probabilidades finitas en la primera pasada; WASM de un hilo si no.
+El geomodelo, siempre en WASM. Las ventanas son las de V2.4 (3 s sin solape, la cola de menos
+de 1 s se tira), ahora de 96.000 muestras. La semana es la de BirdNET (cuatro por mes); con -1,
+todo el año, el máximo de las 48 semanas. El umbral del filtro, 0,03, el de BirdNET Live.
+`index.ts` elige trabajador por la cabecera del paquete instalado, y con los dos paquetes
+dentro gana el de pesos más nuevos, como en los modelos de imagen.
+
+*La firma.* Las hipótesis de V3.0 se firman `birdnet-onnx`, no `birdnet-tfjs`. No es otro
+ejecutor de los mismos pesos (§15.21), son otros pesos: un audio que oyó V2.4 se puede volver a
+oír con V3.0 y quedan las dos hipótesis, cada una con su firma y su `cdc:modeloVersion` (`3.0`).
+El trabajador de Python sigue en V2.4 y no cuenta `birdnet-onnx` como «ya oído» por él.
+
+*Las etiquetas.* `datos/birdnet/V3.0/etiquetas.tsv`, generada por el mismo `emparejar.py` desde
+el CSV. La etiqueta literal se compone `Científico_Común` en inglés para que se lea igual que la
+de V2.4. Las clases: la voz humana (*Homo sapiens*, que en V3.0 es una clase de especie) es
+`antropofonia`; los seis domésticos, `taxon_domestico`; las 16 de sonido, `antropofonia` o
+`geofonia` (`V3.0/clases_manuales.tsv`). De las 10.041 silvestres, 100 se quedan sin clave de
+GBIF (1 %): casi todas son géneros partidos después del árbol de 2023 que usa el cuaderno. Para
+los de origen inequívoco se hace un segundo intento con el género anterior —*Astur gentilis*
+como *Accipiter gentilis*, *Botaurus minutus* como *Ixobrychus minutus*, el visón americano como
+*Neovison vison*— y se anota en la fila. El resto sale como hipótesis con nombre y sin taxón.
+
+*Contraste.* Sobre la grabación de ejemplo de BirdNET-Analyzer, remuestreada a 32 kHz, ONNX
+Runtime Web en WASM (el ejecutor del teléfono sin WebGPU) y ONNX Runtime de escritorio coinciden
+en la mejor etiqueta de las 40 ventanas, con una diferencia máxima de 0,00005 en el top-5; el
+geomodelo da las mismas 305 especies en el Pas en la semana 48. 426 ms por ventana en el
+portátil con un hilo. En un teléfono de verdad, **pendiente**.
+
+*Servido con la aplicación.* Apache 2.0 permite redistribuir, así que el workflow de Pages
+descarga el zip de Zenodo por su huella, lo empaqueta y lo deja en `modelos/birdnet-3.0.modelo`,
+fuera de la precarga del trabajador de servicio (no es `.js` ni `.wasm`: no entra en
+`globPatterns`). La hoja de modelos ofrece **Traer BirdNET+ V3.0** con un toque, por la misma
+descarga reanudable de siempre, y a partir de ahí vive en OPFS. Sigue sin ir en Git. La política
+de uso aceptable de BirdNET pide no usar su nombre como marca de una aplicación derivada: aquí
+se nombra el modelo, como se nombra PlantCLEF, y la aplicación se sigue llamando Cuaderno.
+
 ## 17. La interfaz de campo
 
 Escrita con el criterio de que se usa de pie, con una mano, con guantes o con los dedos mojados, y
