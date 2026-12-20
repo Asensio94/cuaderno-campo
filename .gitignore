@@ -42,3 +42,8 @@ datos/imagen/*.onnx
 datos/imagen/cache/
 
 datos/imagen/*.etiquetas.tsv
+
+# BirdNET+ V3.0 (datos/birdnet/empaquetar_v3.py): el zip de Zenodo y el .modelo se rehacen con un
+# comando; los pesos son Apache 2.0 y el workflow de Pages los sirve, pero no van en Git.
+datos/birdnet/V3.0/*.zip
+datos/birdnet/V3.0/*.parcial

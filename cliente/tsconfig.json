@@ -32,6 +32,7 @@
   "exclude": [
     "src/almacen/worker.ts",
     "src/birdnet/trabajador.ts",
+    "src/birdnet/trabajador-onnx.ts",
     "src/**/*.test.ts",
     "../nucleo/registro-ts/sqlite-node.ts",
     "../nucleo/registro-ts/**/*.test.ts",

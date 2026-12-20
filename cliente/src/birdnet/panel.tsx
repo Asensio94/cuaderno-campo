@@ -10,7 +10,7 @@ import { useEffect, useState } from 'react';
 import type { Medio, Observacion } from '../campo.ts';
 import type { Paquete } from '../modelos/paquete.ts';
 import { Aviso } from '../piezas.tsx';
-import { identificar, modeloInstalado, yaOido } from './index.ts';
+import { firmaDe, identificar, modeloInstalado, yaOido } from './index.ts';
 
 export function PanelBirdnet({
   o,
@@ -43,6 +43,8 @@ export function PanelBirdnet({
   }, []);
 
   if (sonidos.length === 0 || o.retractada) return null;
+  const por = firmaDe(paquete);
+  const titulo = paquete?.cabecera?.titulo ?? `BirdNET ${paquete?.cabecera?.pesos ?? ''}`.trim();
 
   const oir = async (m: Medio) => {
     setFallo(null);
@@ -52,9 +54,9 @@ export function PanelBirdnet({
       const r = await identificar(o, m, salidaId, setEstado);
       const { hipotesis, senales } = r.escrito;
       setEstado(
-        `${r.ventanas} ${r.ventanas === 1 ? 'ventana' : 'ventanas'} de 3 s en ${r.backend}: ` +
+        `${titulo}: ${r.ventanas} ${r.ventanas === 1 ? 'ventana' : 'ventanas'} de 3 s en ${r.backend}, ` +
           `${hipotesis} hipótesis` +
-          (senales > 0 ? ` y ${senales} ${senales === 1 ? 'señal' : 'señales'} que no son aves` : ''),
+          (senales > 0 ? ` y ${senales} ${senales === 1 ? 'señal' : 'señales'} del entorno (voz, motores, animales domésticos)` : ''),
       );
       hecho();
     } catch (error) {
@@ -71,10 +73,10 @@ export function PanelBirdnet({
         <span>BirdNET en este aparato</span>
         {paquete === null && (
           <p className="tenue">
-            Para oír los audios aquí hace falta el modelo, un fichero de 82 MB que se mete una
-            vez, como un mapa.{' '}
+            Para oír los audios aquí hace falta el modelo, un fichero de 75 MB que se trae una
+            vez, con red, desde la hoja de modelos; luego funciona sin cobertura.{' '}
             <button type="button" className="enlace" onClick={abrirModelos}>
-              Meterlo
+              Traerlo
             </button>
           </p>
         )}
@@ -83,9 +85,9 @@ export function PanelBirdnet({
             <div key={m.id} className="birdnet-fila">
               <span>
                 Audio {i + 1}
-                {yaOido(o, m) && <span className="tenue"> · ya oído</span>}
+                {yaOido(o, m, por) && <span className="tenue"> · ya oído con {titulo}</span>}
               </span>
-              {!yaOido(o, m) && (
+              {!yaOido(o, m, por) && (
                 <button
                   type="button"
                   className="secundario"
@@ -101,7 +103,7 @@ export function PanelBirdnet({
         {fallo && <Aviso tono="mal">{fallo}</Aviso>}
         {paquete?.cabecera && (
           <p className="ayuda">
-            Pesos {paquete.cabecera.pesos}, {paquete.cabecera.licencia}. Lo que salga son
+            {titulo} ({paquete.cabecera.pesos}, {paquete.cabecera.licencia}). Lo que salga son
             hipótesis sin aceptar; aceptar es tuyo.
           </p>
         )}

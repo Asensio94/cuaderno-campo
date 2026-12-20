@@ -177,3 +177,31 @@ test('mejores: las n más probables, estable a igualdad', () => {
     ['b', 'c', 'a'],
   );
 });
+
+// --- BirdNET+ V3.0 -----------------------------------------------------------------------------
+
+test('V3.0: a 32 kHz las ventanas siguen siendo de 3 s (96.000 muestras)', async () => {
+  const { HZ_V3 } = await import('./logica.ts');
+  const trozos = ventanear(new Float32Array(Math.round(7.5 * HZ_V3)), HZ_V3);
+  assert.equal(trozos.length, 3);
+  assert.ok(trozos.every((t) => t.muestras.length === 96000));
+  assert.deepEqual(trozos.map((t) => t.fin), [3, 6, 7.5]);
+});
+
+test('V3.0: la tabla de etiquetas tiene una fila por salida del modelo y clase para todas', async () => {
+  const { readFileSync } = await import('node:fs');
+  const tsv = readFileSync(new URL('../../../datos/birdnet/V3.0/etiquetas.tsv', import.meta.url), 'utf-8');
+  const version = JSON.parse(readFileSync(new URL('../../../datos/birdnet/V3.0/version.json', import.meta.url), 'utf-8'));
+  const tabla = parsearEtiquetas(tsv);
+  assert.equal(tabla.size, 10064);
+  assert.equal(version.etiquetas, 10064);
+  assert.equal(version.pesos, 'V3.0');
+  const clases = new Set([...tabla.values()].map((e) => e.clase));
+  assert.deepEqual([...clases].sort(), ['antropofonia', 'geofonia', 'taxon_domestico', 'taxon_silvestre']);
+  // La voz humana y los domésticos no son hipótesis sobre la ocurrencia: son señales.
+  assert.equal(tabla.get('Homo sapiens_Human')?.clase, 'antropofonia');
+  assert.equal(tabla.get('Canis familiaris_Domestic Dog')?.clase, 'taxon_domestico');
+  // El petirrojo, con la clave de siempre; el azor, por el género anterior que conoce GBIF.
+  assert.equal(tabla.get('Erithacus rubecula_European Robin')?.gbifKey, 2492462);
+  assert.equal(tabla.get('Astur gentilis_Eurasian Goshawk')?.nombreAceptado, 'Accipiter gentilis');
+});

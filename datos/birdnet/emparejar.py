@@ -2,11 +2,18 @@
 y, si es un taxón, su anclaje en el árbol de GBIF.
 
     python datos/birdnet/emparejar.py RUTA/BirdNET_GLOBAL_6K_V2.4_Labels.txt [--sin-red]
+    python datos/birdnet/emparejar.py RUTA/BirdNET+_V3.0_Global_10K_Labels.csv [--sin-red]
+
+El fichero de V2.4 es una etiqueta por línea (`Científico_Común`). El de V3.0 es un CSV con una
+fila por salida del modelo (`ix`, `scientific_name`, `common_name`…); de él se compone la misma
+etiqueta `Científico_Común` en inglés, en el orden de `ix`, para que la etiqueta literal se lea
+igual en las dos versiones.
 
 Reglas, en este orden:
 
 1. Lo que está en `clases_manuales.tsv` (las etiquetas que no son un binomio: Dog, Engine,
-   Noise…) toma esa clase. Cualquier etiqueta no binomial que falte ahí hace fallar el script:
+   Noise…) toma esa clase. Si la versión trae su propia lista (`V3.0/clases_manuales.tsv`), se
+   usa esa: cada versión de pesos nombra sus clases de sonido a su manera. Cualquier etiqueta no binomial que falte ahí hace fallar el script:
    una versión nueva de los pesos no puede colar clases nuevas sin que alguien las mire.
 2. Un binomio que aparece tal cual en `datos/backbone/aves.tsv` es `taxon_silvestre` con la clave
    local (origen `aves_local`). Es el 90 %.
@@ -51,7 +58,14 @@ COLUMNAS = ["etiqueta", "clase", "gbif_key", "nombre_aceptado", "rango", "origen
 
 
 def leer_etiquetas(ruta: Path) -> list[str]:
-    etiquetas = [l.strip() for l in ruta.read_text(encoding="utf-8").splitlines() if l.strip()]
+    if ruta.suffix.lower() == ".csv":
+        with ruta.open(encoding="utf-8", newline="") as f:
+            filas = list(csv.DictReader(f))
+        if [int(fila["ix"]) for fila in filas] != list(range(len(filas))):
+            raise SystemExit("el CSV de etiquetas no viene en el orden de salida del modelo (ix)")
+        etiquetas = [f"{fila['scientific_name']}_{fila['common_name']}" for fila in filas]
+    else:
+        etiquetas = [l.strip() for l in ruta.read_text(encoding="utf-8").splitlines() if l.strip()]
     if len(etiquetas) != len(set(etiquetas)):
         raise SystemExit("etiquetas repetidas en el fichero de BirdNET")
     return etiquetas
@@ -61,8 +75,10 @@ def cientifico(etiqueta: str) -> str:
     return etiqueta.split("_", 1)[0]
 
 
-def leer_manuales() -> dict[str, tuple[str, str]]:
-    with MANUALES.open(encoding="utf-8", newline="") as f:
+def leer_manuales(version: str | None = None) -> dict[str, tuple[str, str]]:
+    propia = AQUI / f"V{version}" / "clases_manuales.tsv" if version else None
+    ruta = propia if propia is not None and propia.exists() else MANUALES
+    with ruta.open(encoding="utf-8", newline="") as f:
         return {
             fila["etiqueta"]: (fila["clase"], fila["nota"])
             for fila in csv.DictReader(f, delimiter="\t")
@@ -116,6 +132,37 @@ def resolver(nombres: list[str], *, sin_red: bool) -> dict[str, dict]:
     return cache
 
 
+# Géneros partidos después del árbol de GBIF que se usa (2023-08-28): BirdNET+ V3.0 nombra según
+# la taxonomía de 2025-2026 y GBIF aún no conoce la combinación nueva («Astur gentilis» vuelve
+# HIGHERRANK). Si el primer intento no da especie, se prueba con el género del que salió. Solo
+# géneros cuyo origen es inequívoco; el resto se queda sin clave y se dice.
+GENEROS_ANTERIORES: dict[str, str] = {
+    "Astur": "Accipiter",
+    "Tachyspiza": "Accipiter",
+    "Aerospiza": "Accipiter",
+    "Lophospiza": "Accipiter",
+    "Anarhynchus": "Charadrius",
+    "Thinornis": "Charadrius",
+    "Botaurus": "Ixobrychus",
+    "Fringillaria": "Emberiza",
+    "Melophus": "Emberiza",
+    "Plocealauda": "Mirafra",
+    "Amirafra": "Mirafra",
+    "Driophlox": "Habia",
+    "Hesperoburhinus": "Burhinus",
+    "Rufirallus": "Laterallus",
+    # Mamíferos de Europa: el visón americano (invasor en el Cantábrico) y el murciélago norteño.
+    "Neogale": "Neovison",
+    "Cnephaeus": "Eptesicus",
+}
+
+
+def segundo_intento(etiqueta: str) -> str | None:
+    genero, _, epiteto = cientifico(etiqueta).partition(" ")
+    anterior = GENEROS_ANTERIORES.get(genero)
+    return f"{anterior} {epiteto}" if anterior else None
+
+
 def fila_gbif(etiqueta: str, respuesta: dict) -> dict[str, str]:
     tipo = respuesta.get("matchType", "NONE")
     rango = respuesta.get("rank", "")
@@ -140,8 +187,8 @@ def fila_gbif(etiqueta: str, respuesta: dict) -> dict[str, str]:
     return {**base, "gbif_key": "", "nombre_aceptado": "", "rango": "", "nota": f"sin resolver: {detalle}"}
 
 
-def construir(etiquetas: list[str], *, sin_red: bool) -> list[dict[str, str]]:
-    manuales = leer_manuales()
+def construir(etiquetas: list[str], *, sin_red: bool, version: str | None = None) -> list[dict[str, str]]:
+    manuales = leer_manuales(version)
     aves = leer_aves()
     sobran = set(manuales) - set(etiquetas)
     if sobran:
@@ -170,6 +217,22 @@ def construir(etiquetas: list[str], *, sin_red: bool) -> list[dict[str, str]]:
     for i, fila in enumerate(filas):
         if len(fila) == 1:
             filas[i] = fila_gbif(fila["etiqueta"], respuestas[cientifico(fila["etiqueta"])])
+    # Segundo intento con el género anterior, solo para las que se quedaron sin especie.
+    reintentos = {
+        f["etiqueta"]: n
+        for f in filas
+        if f.get("origen") == "gbif_match" and not f.get("gbif_key") and (n := segundo_intento(f["etiqueta"]))
+    }
+    if reintentos:
+        respuestas = resolver(sorted(set(reintentos.values())), sin_red=sin_red)
+        for i, fila in enumerate(filas):
+            nombre = reintentos.get(fila["etiqueta"])
+            if nombre is None:
+                continue
+            nueva = fila_gbif(fila["etiqueta"], respuestas[nombre])
+            if nueva["gbif_key"]:
+                nueva["nota"] = f"GBIF la tiene como {nombre}" + (f"; {nueva['nota']}" if nueva["nota"] else "")
+                filas[i] = nueva
     return filas
 
 
@@ -184,7 +247,7 @@ def main(argv: list[str]) -> int:
         raise SystemExit("no sé qué versión de los pesos es este fichero de etiquetas")
     destino = AQUI / f"V{version.group(1)}" / "etiquetas.tsv"
     destino.parent.mkdir(parents=True, exist_ok=True)
-    filas = construir(leer_etiquetas(ruta), sin_red=sin_red)
+    filas = construir(leer_etiquetas(ruta), sin_red=sin_red, version=version.group(1))
     with destino.open("w", encoding="utf-8", newline="") as f:
         w = csv.DictWriter(f, fieldnames=COLUMNAS, delimiter="\t", lineterminator="\n")
         w.writeheader()

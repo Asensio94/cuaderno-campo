@@ -13,9 +13,15 @@ export const MUESTRAS_VENTANA = HZ * SEGUNDOS_VENTANA;
 /** Una cola de menos de un segundo no se analiza (SIG_MINLEN de BirdNET). */
 const SEGUNDOS_MINIMOS = 1;
 
+/** BirdNET+ V3.0 espera 32 kHz; la ventana sigue siendo de 3 s, la que mejor le va. */
+export const HZ_V3 = 32000;
+
 /** Quién firma las hipótesis. No es `birdnet-analyzer`: son los mismos pesos, pero otro
  * ejecutor, y si un día discrepan hay que poder saber cuál dijo qué. */
 export const IDENTIFICADO_POR = 'birdnet-tfjs';
+/** V3.0 en ONNX Runtime. Son otros pesos: un audio que oyó V2.4 se puede volver a oír con V3.0,
+ * y las dos hipótesis quedan, cada una con su firma y su versión. */
+export const IDENTIFICADO_POR_ONNX = 'birdnet-onnx';
 export const MIN_CONFIANZA = 0.25;
 export const MAX_HIPOTESIS = 5;
 /** Umbral del filtro geográfico y fenológico, el de BirdNET por defecto. */
