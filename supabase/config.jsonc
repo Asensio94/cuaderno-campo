@@ -1,0 +1,83 @@
+// Configuración de Supabase del Cuaderno de campo: pila local de desarrollo y, con
+// `supabase config push`, la del proyecto gestionado (docs/sincronizacion/despliegue.md).
+//
+// Proyecto propio, independiente de Terra Aperta. Solo lo que la sincronización usa: Postgres,
+// Auth por código al correo, PostgREST y Storage privado. Lo demás va apagado: cada servicio
+// encendido es consumo y superficie que nadie mira.
+//
+// Puertos 5532x para no chocar con otras pilas locales (las de serie usan 5432x).
+{
+  "$schema": "https://supabase.com/schemas/config/v1.json",
+  "project_id": "cuaderno-campo",
+  "api": {
+    "enabled": true,
+    "port": 55321,
+    "schemas": ["public"],
+    "extra_search_path": ["public", "extensions"],
+    // Tope de filas por petición: la descarga de sucesos pagina por debajo de esto.
+    "max_rows": 1000
+  },
+  "db": {
+    "port": 55322,
+    "shadow_port": 55320,
+    "major_version": 17,
+    "migrations": { "enabled": true },
+    // Sin semilla: los datos ficticios los crean las pruebas (supabase/pruebas/), no la base.
+    "seed": { "enabled": false }
+  },
+  "realtime": { "enabled": false },
+  "studio": { "enabled": false },
+  "edge_runtime": { "enabled": false },
+  "analytics": { "enabled": false },
+  // Correo local (Mailpit): los códigos de acceso de las cuentas ficticias se leen aquí.
+  "local_smtp": { "enabled": true, "port": 55324 },
+  "storage": {
+    "enabled": true,
+    // Techo global; el del cubo `medios` (25 MiB) lo fija la migración.
+    "file_size_limit": "25MiB"
+  },
+  "auth": {
+    "enabled": true,
+    // Direcciones de retorno. En el proyecto gestionado se sustituyen por el dominio de la
+    // aplicación (despliegue.md §3); aquí, los dos orígenes del ensayo de mudanza.
+    "site_url": "http://localhost:5173/cuaderno-campo/",
+    "additional_redirect_urls": [
+      "http://localhost:5173/cuaderno-campo/",
+      "http://127.0.0.1:5174/cuaderno-campo/"
+    ],
+    "jwt_expiry": 3600,
+    "enable_refresh_token_rotation": true,
+    "refresh_token_reuse_interval": 10,
+    // Alta restringida: nadie se registra solo. Las cuentas las crea el titular del proyecto
+    // invitando un correo (panel de Auth o API de administración). Quien no está invitado pide
+    // un código y no recibe nada.
+    "enable_signup": false,
+    "enable_anonymous_sign_ins": false,
+    "minimum_password_length": 12,
+    "rate_limit": {
+      "email_sent": 30,
+      "token_refresh": 150,
+      "sign_in_sign_ups": 30,
+      "token_verifications": 30
+    },
+    "email": {
+      "enabled": true,
+      "enable_signup": false,
+      "double_confirm_changes": true,
+      "enable_confirmations": true,
+      "max_frequency": "30s",
+      "otp_length": 6,
+      // Diez minutos: un código de un solo uso que se teclea, no un enlace que se guarda.
+      "otp_expiry": 600,
+      // El correo lleva un código para teclear, no un enlace: la aplicación instalada no recibe
+      // enlaces, y un código no se puede abrir por error en otro navegador.
+      "template": {
+        "magic_link": { "subject": "Tu código del Cuaderno de campo", "content_path": "./supabase/plantillas/codigo.html" },
+        "recovery": { "subject": "Tu código del Cuaderno de campo", "content_path": "./supabase/plantillas/codigo.html" },
+        "confirmation": { "subject": "Tu código del Cuaderno de campo", "content_path": "./supabase/plantillas/codigo.html" },
+        "invite": { "subject": "Acceso al Cuaderno de campo", "content_path": "./supabase/plantillas/invitacion.html" }
+      }
+    },
+    "sms": { "enabled": false }
+  }
+}
