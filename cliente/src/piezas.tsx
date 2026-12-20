@@ -335,6 +335,56 @@ const SIBLINGS: readonly (readonly [href: string, name: string])[] = [
   ['https://asensio94.github.io/zona-inundable/', 'Construir en zona inundable'],
 ];
 
+// --- Terra Aperta: el contexto público que pegas tú -----------------------------------------
+//
+// El intercambio entre las dos aplicaciones va en un solo sentido y lo hace la persona
+// (design/03-fieldbook.md, ESPECIFICACION.md §Intercambio): copia en Terra Aperta la cita de un
+// territorio y su edición, y si quiere la pega en una nota o en «Qué viste». Aquí solo se
+// reconoce esa dirección en el texto y se enseña como contexto, con su enlace. Nada sale del
+// cuaderno hacia Terra Aperta —ni fotos, ni audios, ni taxones, ni notas, ni coordenadas— y el
+// cuaderno no pide nada a su red: el enlace se abre fuera, sin referente, solo si hay cobertura.
+
+const TERRA_LUGARES = `${HUB}lugares/`;
+const CITA_TERRA = /https:\/\/asensio94\.github\.io\/terra-aperta\/[^\s<>"'«»()[\]]*/g;
+
+/** Las direcciones de Terra Aperta que hay en un texto, sin repetir y sin la puntuación final. */
+export function citasDeTerra(texto: string | undefined): string[] {
+  if (!texto) return [];
+  const vistas = new Set<string>();
+  for (const m of texto.matchAll(CITA_TERRA)) vistas.add(m[0].replace(/[.,;:]+$/, ''));
+  return [...vistas];
+}
+
+/** «Lugar es-pas», «Edición 2026-12-19, r1»: lo que dice la dirección, para no enseñarla cruda. */
+export function describirCita(url: string): string {
+  const ruta = url.slice(HUB.length).replace(/[?#].*$/, '').replace(/\/$/, '');
+  const lugar = /^(?:fr\/)?(?:lugares|lieux)\/([a-z0-9-]+)$/.exec(ruta);
+  if (lugar) return `Lugar ${lugar[1]}`;
+  const edicion = /^(?:fr\/)?ediciones\/(\d{4}-\d{2}-\d{2})(?:\/(r\d+))?/.exec(ruta);
+  if (edicion) return `Edición del ${edicion[1]}${edicion[2] ? `, ${edicion[2]}` : ''}`;
+  return ruta ? `Terra Aperta · ${ruta}` : 'Terra Aperta';
+}
+
+export function ContextoPublico({ texto }: { texto: string | undefined }) {
+  const citas = citasDeTerra(texto);
+  if (citas.length === 0) return null;
+  return (
+    <aside className="contexto-publico" aria-label="Contexto público">
+      <span className="kicker">Contexto público (opcional)</span>
+      <ul>
+        {citas.map((c) => (
+          <li key={c}>
+            <a href={c} target="_blank" rel="noopener noreferrer">
+              {describirCita(c)} ↗
+            </a>
+          </li>
+        ))}
+      </ul>
+      <small>Lo pegaste tú desde Terra Aperta. Se abre fuera del cuaderno y necesita red.</small>
+    </aside>
+  );
+}
+
 export function SiteFooter() {
   return (
     <footer className="site-footer">
@@ -343,6 +393,10 @@ export function SiteFooter() {
         veredictos.
       </p>
       <p className="hub">
+        <a href={TERRA_LUGARES} target="_blank" rel="noopener noreferrer">
+          Terra Aperta: qué se sabe hoy de tus lugares ↗
+        </a>
+        <br />
         <a href={HUB}>← Terra Aperta: todos los proyectos</a>
       </p>
       <nav aria-label="Proyectos hermanos">

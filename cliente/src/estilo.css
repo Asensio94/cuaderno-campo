@@ -7,48 +7,58 @@
      - `safe-area-inset` en el pie: instalada, el botón de guardar caería debajo de la barra
        gestual de Android.
      - La tipografía del sistema. Una fuente web serían 30-80 KB más en la caché y una petición
-       que en el Pas no llega. */
+       que en el Pas no llega. Los títulos van en Georgia o la serif que tenga el aparato, como
+       Terra Aperta; los controles y los metadatos, en la sans del sistema.
+
+   Identidad de Terra Aperta (ESPECIFICACION.md, design/03-fieldbook.md): marfil #faf9f2, tinta
+   #163d34, teja #ac4723 y divisores #cbd6cc. Los nombres de las variables no cambian: `--verde`
+   es «la superficie maciza de la acción principal», que ahora es teja, y `--verde-tinta` la tinta
+   que va encima. La prueba de contraste (`pruebas/test_contraste_css.py`) sigue mandando igual.
+   Blanco sobre teja, 5,7:1; tinta sobre marfil, 11,4:1; `--tenue` sobre marfil, 5,7:1; en
+   oscuro, la tinta sobre el coral, 7,9:1. */
 
 :root {
   color-scheme: light dark;
-  --papel: #f6f4ee;
-  --lienzo: #fffefa;
-  --tinta: #1e2318;
-  --tenue: #5c6152;
-  --linea: #ddd8c8;
-  --realce: #eeece1;
-  /* Shared accent of the sibling projects (estilo-comun, cuaderno-campo: #5d6b1f / #b5c464).
-     White on it is 5.8:1 and it stays above 4.9:1 on every light surface. */
-  --verde: #5d6b1f;
+  --papel: #faf9f2;
+  --lienzo: #ffffff;
+  --tinta: #163d34;
+  --tenue: #466a5f;
+  --linea: #cbd6cc;
+  --realce: #efede0;
+  --verde: #ac4723;
   --verde-tinta: #ffffff;
-  --bien: #2c6b40;
+  --bien: #1d6b45;
   --flojo: #8a5d0c;
   --mal: #96201f;
-  --bien-fondo: #e4efe4;
+  --bien-fondo: #e3f0e8;
   --flojo-fondo: #f7ecd5;
   --mal-fondo: #f6e3e1;
-  --sombra: 0 1px 2px rgb(30 35 24 / 8%), 0 4px 14px rgb(30 35 24 / 5%);
+  --sombra: 0 1px 2px rgb(22 61 52 / 8%), 0 4px 14px rgb(22 61 52 / 5%);
   --radio: 12px;
   --toque: 52px;
+  --serif: Georgia, 'Iowan Old Style', 'Noto Serif', 'Times New Roman', serif;
+  --sans: 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --papel: #13160e;
-    --lienzo: #1b1f16;
-    --tinta: #e9e5d7;
-    --tenue: #9a9d8b;
-    --linea: #333828;
-    --realce: #232719;
-    --verde: #b5c464;
-    --verde-tinta: #10140c;
+    --papel: #0f1c18;
+    --lienzo: #16261f;
+    --tinta: #e9efe8;
+    --tenue: #a3b8ae;
+    --linea: #2c4239;
+    --realce: #1c2e27;
+    --verde: #f08d6e;
+    --verde-tinta: #1d0d06;
     --bien: #86c894;
     --flojo: #dcae4a;
     --mal: #f0797c;
-    --bien-fondo: #1c2c1f;
+    --bien-fondo: #1a2e24;
     --flojo-fondo: #2e2716;
     --mal-fondo: #2f1a1a;
     --sombra: none;
+    --serif: Georgia, 'Iowan Old Style', 'Noto Serif', 'Times New Roman', serif;
+    --sans: 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
   }
 }
 
@@ -61,10 +71,7 @@ body {
   margin: 0;
   background: var(--papel);
   color: var(--tinta);
-  font:
-    16px/1.5 system-ui,
-    -apple-system,
-    sans-serif;
+  font: 16px/1.5 var(--sans);
   /* Un cuaderno de campo no se lee en horizontal ni se hace zoom sin querer. */
   overscroll-behavior-y: contain;
 }
@@ -77,10 +84,31 @@ main {
 }
 
 h1 {
-  font-size: 1.3rem;
-  line-height: 1.25;
+  font-family: var(--serif);
+  font-size: 1.45rem;
+  font-weight: 700;
+  line-height: 1.2;
   margin: 0;
   letter-spacing: -0.01em;
+}
+/* Como la marca de Terra Aperta: «Cuaderno» en redonda, «de campo» en cursiva teja. */
+h1 i,
+.kicker i {
+  color: var(--verde);
+  font-weight: 400;
+}
+.marca-titulo {
+  font-size: 1.9rem;
+}
+.kicker {
+  font: 600 0.72rem/1.4 var(--sans);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--verde);
+  margin: 0 0 0.2rem;
+}
+.kicker i {
+  font-style: normal;
 }
 /* The robin of the sibling projects (estilo-comun v1.1): body in ink, breast in the accent. */
 .logo {
@@ -94,10 +122,40 @@ h1 {
 .logo .logo-breast {
   fill: var(--verde);
 }
-h2 {
-  font-size: 1rem;
+h2,
+h3 {
+  font-family: var(--serif);
+  font-size: 1.1rem;
   margin: 0;
-  font-weight: 650;
+  font-weight: 700;
+}
+
+/* --- Contexto público pegado desde Terra Aperta ------------------------------------- */
+.contexto-publico {
+  margin: 0.5rem 0 0.25rem;
+  padding: 0.5rem 0.75rem;
+  border-left: 3px solid var(--verde);
+  background: var(--lienzo);
+  border-radius: 0 var(--radio) var(--radio) 0;
+}
+.contexto-publico ul {
+  list-style: none;
+  margin: 0.2rem 0;
+  padding: 0;
+}
+.contexto-publico a {
+  color: var(--tinta);
+  font-weight: 600;
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+}
+.tarjeta.destacada {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  border-color: var(--verde);
+  margin-bottom: 1rem;
 }
 p {
   margin: 0;

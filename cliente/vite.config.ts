@@ -33,8 +33,8 @@ export default defineConfig({
         scope: BASE,
         display: 'standalone',
         orientation: 'portrait',
-        background_color: '#f7f5ef',
-        theme_color: '#2c362a',
+        background_color: '#faf9f2',
+        theme_color: '#faf9f2',
         // Sin iconos no hay instalación: Chrome no ofrece «añadir a la pantalla de inicio» si
         // falta un PNG de 192 y otro de 512. El recortable es el que Android enmascara.
         icons: [

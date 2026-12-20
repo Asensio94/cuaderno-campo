@@ -51,6 +51,7 @@ import { urlDe } from './medios.ts';
 import {
   Aviso,
   BuscadorTaxon,
+  ContextoPublico,
   Curvas,
   Gps,
   Hoja,
@@ -579,9 +580,9 @@ function Alta({ hecho }: { hecho: () => void }) {
       }}
     >
       <Curvas />
-      <h1>
+      <h1 className="marca-titulo">
         <Petirrojo />
-        Cuaderno de campo
+        Cuaderno <i>de campo</i>
       </h1>
       <p className="lema">Observaciones con posición, foto y hora. Sin cobertura.</p>
 
@@ -668,6 +669,9 @@ function Inicio({
     <>
       <header className="cabecera">
         <div>
+          <p className="kicker">
+            Cuaderno <i>de campo</i>
+          </p>
           <h1>
             <Petirrojo />
             {cuaderno.nombre}
@@ -747,7 +751,7 @@ function Inicio({
         <span className="tarjeta-texto">
           <span className="etiqueta">Modelos y fichas</span>
           <strong>Oír los audios y mirar las fotos aquí</strong>
-          <span className="tenue">BirdNET, PlantCLEF y FungiTastic en el aparato, sin cobertura; y la ficha de cada especie</span>
+          <span className="tenue">BirdNET+ V3.0, PlantCLEF y FungiTastic en el aparato, sin cobertura; y la ficha de cada especie</span>
         </span>
         <Icono n="flecha" />
       </button>
@@ -908,6 +912,7 @@ function TarjetaNota({ n, desde }: { n: Nota; desde: string }) {
         </span>
       </div>
       <p className="que">{n.cuerpo}</p>
+      <ContextoPublico texto={n.cuerpo} />
     </li>
   );
 }
@@ -1442,6 +1447,7 @@ function Detalle({
           <span>Qué viste</span>
           <textarea value={comentario} onChange={(e) => setComentario(e.target.value)} rows={3} />
         </label>
+        <ContextoPublico texto={o.comentario} />
         <div className="campo">
           <span>Cuántos</span>
           <Contador valor={cuantos} cambiar={setCuantos} />

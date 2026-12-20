@@ -139,7 +139,34 @@ que genera `datos/birdnet/emparejar.py` contra el subárbol local de Aves y la A
 filas están curadas a mano, las que no son un nombre científico. Si al subir de versión de pesos
 aparece una etiqueta nueva sin clase, el generador falla.
 
-#### En el teléfono
+#### En el teléfono: BirdNET+ V3.0
+
+Desde noviembre de 2026 el modelo del teléfono es **BirdNET+ V3.0** (Zenodo 24362980, v3.0.1),
+en el paquete que el propio equipo de BirdNET prepara para móviles: 10.064 clases —aves,
+anfibios, insectos y mamíferos, más 16 sonidos que no son animales— a 32 kHz, con el geomodelo
+V3.0.5 como filtro de qué cabe esperar en el sitio y la semana. Sus pesos van bajo **Apache 2.0**,
+así que, a diferencia de V2.4, **vienen con la aplicación**: en la hoja **Modelos y fichas**,
+**Traer BirdNET+ V3.0** baja una vez 75 MB (mejor con wifi) y a partir de ahí oye sin cobertura.
+
+Corre en ONNX Runtime Web, el mismo de los modelos de imagen: WebGPU si el teléfono lo tiene,
+WASM si no. Firma sus hipótesis `birdnet-onnx` con la versión `3.0`; un audio que ya oyó V2.4 se
+puede volver a oír con V3.0 y quedan las dos. Comprobado con la grabación de ejemplo de
+BirdNET-Analyzer: el navegador (WASM) y ONNX Runtime de escritorio dan la misma mejor etiqueta en
+las 40 ventanas, con una diferencia máxima de 0,00005; unos 0,4 s por ventana de 3 s en un
+portátil. En un teléfono, sin medir todavía. Detalles en el ADR §15.24.
+
+El paquete lo genera el workflow de Pages en cada despliegue; a mano, sin entorno:
+
+```bash
+python datos/birdnet/empaquetar_v3.py --descargar
+```
+
+La tabla de etiquetas (`datos/birdnet/V3.0/etiquetas.tsv`) sale del mismo `emparejar.py` que la de
+V2.4: 100 de las 10.041 especies se quedan sin clave de GBIF, casi todas por géneros partidos
+después del árbol de 2023; para los de origen claro (*Astur*, *Botaurus*, *Anarhynchus*…) se
+resuelve por el género anterior y se anota.
+
+#### En el teléfono: BirdNET V2.4 (sigue valiendo)
 
 El modelo es un fichero, como el mapa: 82 MB que no van con la aplicación (los pesos son
 CC BY-NC-SA, ver [licencias](#licencias-y-restricciones-heredadas)) y que se preparan una vez en
@@ -415,6 +442,11 @@ con PlantCLEF 2024 y FungiTastic exportados a ONNX, cuantizados y empaquetados c
 corriendo en WebGPU o en WASM dentro de un trabajador, y comprobados de punta a punta en el
 navegador: paquete metido por dirección, foto, botón, hipótesis sin aceptar en el registro.
 
+Y después: [BirdNET+ V3.0](#en-el-teléfono-birdnet-v30) en el teléfono, servido con la
+aplicación; la identidad visual de Terra Aperta (marfil, tinta, teja y títulos en serif); y la
+cita de Terra Aperta que se pega en una nota, que el cuaderno enseña como «Contexto público» con
+su enlace, sin mandar nada de vuelta.
+
 ## Uso
 
 ### Dónde vive
@@ -496,8 +528,13 @@ apartado de [Cómo funciona](#cómo-funciona).
 El proyecto es de uso **personal y no comercial**. No es una preferencia, es lo que permiten sus
 piezas:
 
-- **BirdNET-Analyzer** (identificación de aves por audio, ejecutado en local) es código abierto,
-  pero **sus pesos están bajo CC BY-NC-SA 4.0: uso no comercial, atribución y misma licencia para
+- **BirdNET+ V3.0** (el modelo del teléfono desde noviembre de 2026): pesos y etiquetas bajo
+  **Apache 2.0**, con una política de uso aceptable que no añade condiciones a la licencia
+  (no facilitar la caza furtiva, la vigilancia de personas ni el uso militar; no usar el nombre
+  BirdNET como marca de una aplicación derivada). Se sirve con la aplicación y no impone
+  restricción comercial. Cita: Kahl et al. (2026), Zenodo, doi:10.5281/zenodo.24362980.
+- **BirdNET-Analyzer** V2.4 (el trabajador del ordenador y el paquete antiguo del teléfono) es
+  código abierto, pero **sus pesos están bajo CC BY-NC-SA 4.0: uso no comercial, atribución y misma licencia para
   las obras derivadas.** Esa restricción se hereda: cualquier cosa que este cuaderno haga con los
   pesos de BirdNET queda igual de limitada, y basta ella sola para que el conjunto no pueda
   explotarse comercialmente. Documentado aquí como exige el encargo. Por eso los pesos no van

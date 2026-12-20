@@ -33,6 +33,14 @@ jobs:
       - run: npm run tipos
       - run: npm run prueba
       - run: npm run construir
+      # BirdNET+ V3.0 (Apache 2.0) se sirve con la aplicacion, fuera de la precarga: el telefono
+      # lo trae una vez desde la hoja de modelos. El zip de Zenodo va fijado por su huella y se
+      # guarda en la cache para no pedirlo en cada despliegue.
+      - uses: actions/cache@v4
+        with:
+          path: datos/birdnet/V3.0/BirdNET+_V3.0_Global_10K_BNL.zip
+          key: birdnet-v3.0.1-bnl-240911847d73d9ed
+      - run: python3 datos/birdnet/empaquetar_v3.py --descargar --salida dist/modelos/birdnet-3.0.modelo
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
