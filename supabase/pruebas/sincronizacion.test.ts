@@ -444,6 +444,16 @@ describe('coordenadas', () => {
     // Y no se puede redactar el suceso de otra persona.
     const ajeno = await ciro.sb.rpc('redactar_suceso', { p_cuaderno: cuaderno, p_suceso: 'x', p_carga: '{}', p_sha256: 'a'.repeat(64) });
     assert.equal(ajeno.error?.code, '42501');
+
+    // Redactar no es reescribir: ni la propia autora cambia otra cosa que la posición, ni añade campos.
+    const { sha256Hex } = await import('../../cliente/src/sinc/motor.ts');
+    const fila = (await ana.sb.from('suceso').select('suceso_id,carga').eq('cuaderno_id', cuaderno).eq('tipo', 'ocurrencia.registrada')).data![0];
+    for (const cambio of [{ 'dwc:occurrenceRemarks': 'otra cosa' }, { 'cdc:inventado': 1 }, { 'dwc:recordedBy': 'Otra' }]) {
+      const falsa = JSON.stringify({ ...JSON.parse(fila.carga), ...cambio });
+      const r = await ana.sb.rpc('redactar_suceso', { p_cuaderno: cuaderno, p_suceso: fila.suceso_id, p_carga: falsa, p_sha256: await sha256Hex(falsa) });
+      assert.match(r.error?.message ?? '', /redactar (solo quita|no añade)/, JSON.stringify(cambio));
+    }
+    assert.equal(JSON.parse((await ana.sb.from('suceso').select('carga').eq('cuaderno_id', cuaderno).eq('suceso_id', fila.suceso_id)).data![0].carga)['dwc:occurrenceRemarks'], 'Seta parda bajo haya');
   });
 
   test('con el alcance «sin posiciones» ninguna sale con más detalle que un grado', async () => {
@@ -531,6 +541,11 @@ describe('dos aparatos', () => {
     assert.equal(hueco.error?.code, 'P0001');
     const falso = await ana.sb.rpc('subir_sucesos', { p_cuaderno: cuaderno, p_lote: [{ ...todos[0], carga: '{"cdc:nombre":"otro"}' }] });
     assert.match(falso.error?.message ?? '', /no cuadra con su hash/);
+    // Un suceso cuyo reloj dice otro aparato que su sobre: fuera.
+    const otroReloj = await ana.sb.rpc('subir_sucesos', { p_cuaderno: cuaderno, p_lote: [{ ...todos[4], suceso_id: id(), seq: 6, hlc: todos[4].hlc.replace('ana-movil', 'otro-aparato') }] });
+    assert.match(otroReloj.error?.message ?? '', /reloj que no es de su aparato/);
+    const { count } = await ana.sb.from('suceso').select('*', { count: 'exact', head: true }).eq('cuaderno_id', cuaderno);
+    assert.equal(count, 5);
   });
 });
 

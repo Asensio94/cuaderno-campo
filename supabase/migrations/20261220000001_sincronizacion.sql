@@ -408,6 +408,12 @@ begin
   if jsonb_typeof(p_lote) <> 'array' or jsonb_array_length(p_lote) > 500 then
     raise exception 'el lote es una lista de hasta 500 sucesos' using errcode = '22023';
   end if;
+  -- Techo de filas por cuaderno: un cuaderno personal de muchos años no llega; un cliente
+  -- averiado o malintencionado, sí, y la base es lo que más cuesta recuperar si se llena.
+  if (select count(*) from public.suceso s where s.cuaderno_id = p_cuaderno)
+     + jsonb_array_length(p_lote) > 250000 then
+    raise exception 'el cuaderno ha llegado a su tope de apuntes en la nube' using errcode = '53400';
+  end if;
 
   for e in
     select value from jsonb_array_elements(p_lote) as t(value)
@@ -424,12 +430,26 @@ begin
     if v_carga is null or public.sha256_hex(v_carga) <> v_sha then
       raise exception 'el suceso % no cuadra con su hash', e ->> 'suceso_id' using errcode = '22023';
     end if;
+    -- El reloj lógico lleva dentro el aparato: los dos tienen que decir el mismo.
+    if v_dispositivo is null or v_dispositivo !~ '^[A-Za-z0-9_-]{1,64}$'
+       or coalesce(e ->> 'hlc', '') <> substr(e ->> 'hlc', 1, 20) || v_dispositivo
+       or (e ->> 'hlc') !~ '^[0-9]{13}-[0-9]{5}-' then
+      raise exception 'el suceso % trae un reloj que no es de su aparato', e ->> 'suceso_id' using errcode = '22023';
+    end if;
+    begin
+      perform v_carga::jsonb;
+    exception when others then
+      raise exception 'el suceso % no trae una carga JSON', e ->> 'suceso_id' using errcode = '22023';
+    end;
 
     -- Un aparato, una cuenta. El cerrojo serializa dos subidas simultáneas del mismo aparato.
     perform pg_advisory_xact_lock(hashtextextended(p_cuaderno || '/' || v_dispositivo, 0));
     select d.usuario into dueno from public.dispositivo d
       where d.cuaderno_id = p_cuaderno and d.dispositivo_id = v_dispositivo;
     if not found then
+      if (select count(*) from public.dispositivo d where d.cuaderno_id = p_cuaderno) >= 100 then
+        raise exception 'demasiados aparatos en este cuaderno' using errcode = '53400';
+      end if;
       insert into public.dispositivo (cuaderno_id, dispositivo_id, usuario)
         values (p_cuaderno, v_dispositivo, yo);
     elsif dueno <> yo then
@@ -473,15 +493,23 @@ end;
 $$;
 
 -- Redactar un suceso ya subido: cuando una observación pasa a ser sensible después de haberse
--- sincronizado con su posición exacta. Solo quien lo subió, y solo hacia menos detalle: el
--- servidor no puede comprobar lo segundo, así que lo que garantiza es lo primero y que la carga
--- nueva cuadra con su hash. Las copias que otros aparatos ya bajaron no cambian.
+-- sincronizado con su posición exacta. Solo quien lo subió, y solo para quitar detalle: la carga
+-- nueva no puede traer ninguna clave que la anterior no tuviese, y todo lo que no sea posición
+-- tiene que quedar idéntico. Así esta función no sirve para reescribir un apunte, que es lo que
+-- el registro de solo añadir existe para impedir. Las copias que otros aparatos ya bajaron no
+-- cambian.
 create function public.redactar_suceso(p_cuaderno text, p_suceso text, p_carga text, p_sha256 text)
 returns void
 language plpgsql security definer set search_path = '' as $$
 declare
   yo uuid := public.exigir_sesion();
   ya public.suceso%rowtype;
+  vieja jsonb;
+  nueva jsonb;
+  clave text;
+  -- Lo único que una redacción puede cambiar (cliente/src/sinc/redaccion.ts).
+  redactables constant text[] := array['dwc:decimalLatitude', 'dwc:decimalLongitude',
+    'dwc:coordinateUncertaintyInMeters', 'cdc:recorrido'];
 begin
   perform public.exigir_rol(p_cuaderno, array['propietario', 'editor']);
   select * into ya from public.suceso s
@@ -492,6 +520,23 @@ begin
   if public.sha256_hex(p_carga) <> p_sha256 then
     raise exception 'la carga no cuadra con su hash' using errcode = '22023';
   end if;
+  begin
+    vieja := ya.carga::jsonb;
+    nueva := p_carga::jsonb;
+  exception when others then
+    raise exception 'la carga no es JSON' using errcode = '22023';
+  end;
+  if jsonb_typeof(nueva) <> 'object' then
+    raise exception 'la carga no es un objeto' using errcode = '22023';
+  end if;
+  for clave in select jsonb_object_keys(nueva) loop
+    if not (vieja ? clave) then
+      raise exception 'redactar no añade campos (%)', clave using errcode = '22023';
+    end if;
+    if not (clave = any (redactables)) and (nueva -> clave) is distinct from (vieja -> clave) then
+      raise exception 'redactar solo quita detalle de la posición (%)', clave using errcode = '22023';
+    end if;
+  end loop;
   update public.suceso s
     set carga = p_carga, carga_sha256 = p_sha256, redactado = true,
         original_sha256 = coalesce(s.original_sha256, ya.carga_sha256)
@@ -574,6 +619,15 @@ declare
   yo uuid := public.exigir_sesion();
 begin
   perform public.exigir_rol(p_cuaderno, array['propietario', 'editor']);
+  -- Un conflicto señala dos apuntes que existen. El propio (`suceso_a`) puede no haber subido
+  -- aún, así que solo se exige el que llegó; y un tope, para que nadie llene la tabla de avisos.
+  if not exists (select 1 from public.suceso s where s.cuaderno_id = p_cuaderno
+                 and s.suceso_id in (p_suceso_a, p_suceso_b)) then
+    raise exception 'ese conflicto no señala ningún apunte del cuaderno' using errcode = '22023';
+  end if;
+  if (select count(*) from public.conflicto c where c.cuaderno_id = p_cuaderno and c.resuelto_en is null) >= 500 then
+    return;
+  end if;
   insert into public.conflicto (cuaderno_id, sujeto_tipo, sujeto_id, campo, suceso_a, suceso_b, detectado_por)
     values (p_cuaderno, p_sujeto_tipo, p_sujeto_id, p_campo,
             least(p_suceso_a, p_suceso_b), greatest(p_suceso_a, p_suceso_b), yo)
