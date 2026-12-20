@@ -1,0 +1,152 @@
+# Sincronización: desarrollo local y despliegue
+
+La sincronización es opcional y vive en un proyecto de Supabase **propio**, independiente de
+Terra Aperta. El diseño y sus razones están en [diseno.md](diseno.md). Aquí está cómo se
+levanta: primero en local, con cuentas ficticias, y luego en un proyecto gestionado.
+
+Nada de este documento se ha ejecutado contra un proyecto gestionado. Los pasos de la sección
+«Proyecto gestionado» están preparados y sin ensayar en destino.
+
+## Pila local
+
+Hace falta Docker y la CLI de Supabase (`npx supabase`, versión 3.7 en el ensayo).
+
+```bash
+npx supabase start -x realtime,imgproxy,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+```
+
+Aplica `supabase/migrations/` y deja la API en `http://127.0.0.1:55321`, la base en el puerto
+55322 y el correo de pruebas (Mailpit) en `http://127.0.0.1:55324`. Los códigos de acceso de
+las cuentas ficticias se leen ahí.
+
+```bash
+npm run prueba:sinc
+```
+
+Son 26 pruebas con tres cuentas ficticias (`*@prueba.invalid`), que se crean y se borran solas.
+Las pruebas se niegan a correr contra algo que no sea `127.0.0.1`.
+
+Para usar la aplicación contra la pila local, crea `cliente/.env.local` (no se versiona) con la
+dirección y la clave **publicable** que imprime `npx supabase status`:
+
+```
+VITE_SUPABASE_URL=http://127.0.0.1:55321
+VITE_SUPABASE_CLAVE_PUBLICABLE=sb_publishable_…
+```
+
+Sin ese fichero la aplicación es la de siempre: local y sin cuenta.
+
+## Proyecto gestionado
+
+Lo crea Pablo. Estos son los pasos, en orden.
+
+### 1. Crear el proyecto
+
+- Organización personal, no de empresa. Plan gratuito.
+- Región de la Unión Europea (Fráncfort o París). No se puede cambiar después.
+- La contraseña de la base se queda en el gestor de contraseñas de Pablo. No hace falta en
+  ningún otro sitio.
+
+### 2. Esquema
+
+```bash
+npx supabase login
+npx supabase link --project-ref <ref>
+npx supabase db push
+```
+
+`db push` aplica las migraciones de `supabase/migrations/`. Crea las tablas, las reglas de
+acceso, las funciones y el cubo privado `medios` (25 MiB por archivo; solo JPEG, PNG, WebP y WAV).
+
+### 3. Acceso
+
+```bash
+npx supabase config push
+```
+
+Lleva al proyecto lo que dice `supabase/config.jsonc`. Antes de ejecutarlo, cambia en ese
+fichero `site_url` y `additional_redirect_urls` por la dirección de la aplicación. Lo que fija:
+
+| Ajuste | Valor | Para qué |
+|---|---|---|
+| `auth.enable_signup` | `false` | Alta restringida: nadie se registra solo |
+| `auth.email.otp_expiry` | 600 s | El código de acceso caduca en diez minutos |
+| `auth.email.template.*` | `supabase/plantillas/` | El correo lleva un código, no un enlace |
+| `auth.minimum_password_length` | 12 | No se usan contraseñas; por si se activan |
+| `realtime`, `edge_runtime` | apagados | No se usan |
+
+**Dar de alta a una persona.** Panel → Authentication → Users → «Invite user», con su correo.
+Entra pidiendo un código en la aplicación. No hay contraseña.
+
+**Recuperar una cuenta.** No hay nada que recuperar mientras la persona tenga su correo: pide
+otro código. Si pierde el correo, el titular cambia la dirección de la cuenta en el panel.
+
+### 4. Correo
+
+El correo de serie de Supabase limita los envíos a unos pocos por hora y es solo para pruebas.
+Para uso real hay que configurar un servidor propio en Authentication → SMTP Settings. Es una
+decisión pendiente (qué proveedor), y hasta entonces dos personas entrando a la vez pueden
+quedarse sin código.
+
+### 5. Construir la aplicación
+
+`cliente/.env.production.local` (no se versiona), con la dirección del proyecto y la clave
+publicable. Son los dos únicos datos del servidor que van en el cliente.
+
+```bash
+node herramientas/diagnostico_nube.mjs
+```
+
+Dice por nombre qué falta y dónde se pone. Detecta, entre otras cosas, una clave privilegiada
+puesta por error donde va la publicable. La aplicación también se niega a usarla.
+
+Ninguna clave privilegiada (`service_role`, `sb_secret_…`, la contraseña de la base) va en el
+repositorio, en el navegador, en una variable `VITE_`, en una captura o en un chat.
+
+### 6. Límites de consumo
+
+Las cifras del plan gratuito son las que yo recordaba al escribir esto y **no las he
+comprobado**; míralas en la página de precios antes de decidir.
+
+| Recurso | Límite supuesto | Consumo medido por cuaderno de ejemplo |
+|---|---|---|
+| Archivos (Storage) | 1 GB | 65,2 MB |
+| Base de datos | 500 MB | 0,23 MB |
+| Transferencia de salida | 5 GB al mes | 13,3 MB por aparato que lo abre |
+
+El cuaderno de ejemplo tiene 20 fotos de 2,5 MB, 5 audios de 30 s y 94 apuntes
+([medicion.json](medicion.json)). **Se agota primero el almacenamiento de archivos**: con esas
+cifras, a los 15 cuadernos así, o unas 300 fotos y 75 audios en total.
+
+Frenos del gasto involuntario, todos ya en el esquema o en la configuración:
+
+- Plan gratuito sin tarjeta: al llegar al límite, el proyecto deja de aceptar, no cobra.
+- Si algún día hay plan de pago: activar el «Spend cap» de la organización.
+- Tope por cuaderno (`cuaderno.tope_bytes`, 500 MB por defecto): al llegar, las subidas se
+  rechazan y el cuaderno sigue funcionando en local.
+- Tope por archivo (25 MiB), por cuenta (10 cuadernos) y por lote (500 apuntes).
+- Un ciclo de sincronización sin nada que hacer son dos peticiones y cero datos.
+
+El plan gratuito pausa el proyecto tras una semana sin uso. Los aparatos siguen funcionando en
+local y vuelven a sincronizar cuando se reactiva a mano desde el panel.
+
+### 7. Copia, exportación y borrado
+
+- **Copia del servidor.** `supabase/herramientas/copia.ts` saca el registro y los archivos de
+  un cuaderno a una carpeta, con recuentos y huellas, y lo restaura en un proyecto vacío.
+  Ensayado en local (`supabase/pruebas/copia.test.ts`).
+- **Exportación para la persona.** «Guardar copia» en la aplicación: su registro entero y sus
+  archivos, en un ZIP que no depende del servidor.
+- **Borrado.** «Eliminar de la nube» borra archivos y filas de un cuaderno. «Borrar mi cuenta»
+  borra la cuenta cuando ya no tiene cuadernos. Las copias de seguridad que guarde Supabase
+  siguen su propio plazo: ver [privacidad](../privacidad/datos.md).
+
+## Vuelta atrás
+
+La sincronización es aditiva: no cambia el formato del registro ni dónde vive el cuaderno en
+el aparato. Para retirarla basta construir la aplicación sin las dos variables: la pantalla de
+cuenta dice que esta edición no tiene nube y todo lo demás sigue igual. Los cuadernos
+vinculados conservan su vínculo guardado y lo recuperan si la nube vuelve.
+
+Una migración de base aplicada no se deshace sola. Si hubiera que retirar el esquema de un
+proyecto, se borra el proyecto: no comparte nada con Terra Aperta.

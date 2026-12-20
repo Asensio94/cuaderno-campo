@@ -199,7 +199,8 @@ describe('invitaciones', () => {
 
     const caducada = await ana.sb.rpc('invitar', { p_cuaderno: cuaderno, p_correo: berta.correo, p_rol: 'editor', p_dias: 1 });
     // El reloj no se puede adelantar desde fuera: se atrasa la fecha, como titular del proyecto.
-    await administrador().from('invitacion').update({ caduca_en: new Date(Date.now() - 1000).toISOString() }).eq('invitacion_id', caducada.data);
+    // Una hora, no un segundo: el reloj del contenedor y el de esta máquina no van a la par.
+    await administrador().from('invitacion').update({ caduca_en: new Date(Date.now() - 3600_000).toISOString() }).eq('invitacion_id', caducada.data);
     assert.equal((await berta.sb.rpc('aceptar_invitacion', { p_invitacion: caducada.data })).error?.message, 'la invitación no es válida');
     assert.equal((await berta.sb.rpc('rol_en', { p_cuaderno: cuaderno })).data, null);
 

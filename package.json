@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Cuaderno de campo digital. Uso personal, no comercial (ver README).",
+  "description": "Cuaderno de campo digital. Local primero, con sincronización opcional (ver README).",
   "scripts": {
     "prueba": "node --experimental-strip-types --experimental-sqlite --disable-warning=ExperimentalWarning --test \"nucleo/registro-ts/**/*.test.ts\" \"cliente/src/**/*.test.ts\"",
     "prueba:python": "python -m pytest pruebas -q",

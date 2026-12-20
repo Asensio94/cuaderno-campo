@@ -37,8 +37,8 @@ salvo `exifr` (`^7.1.3`).
 | @tensorflow/tfjs | 4.22.0 | Apache-2.0 | [local] `node_modules/@tensorflow/tfjs/package.json`; trae `tfjs-core`, `tfjs-converter`, `tfjs-layers`, `tfjs-backend-cpu`, `tfjs-backend-webgl`, `tfjs-data` | Sí | Conservar la licencia y los avisos NOTICE si los hay; indicar los cambios si se modifica. En el cliente solo lo usa el trabajador de BirdNET V2.4 (`cliente/src/birdnet/trabajador.ts`) |
 | wa-sqlite | 1.0.0 | MIT | [local] `node_modules/wa-sqlite/LICENSE` («Copyright (c) 2023 Roy T. Hashimoto»); el `package.json` y el `package-lock.json` **no** declaran campo `license` | Sí | Aviso MIT. SQLite en sí es de dominio público [fuente: https://www.sqlite.org/copyright.html] |
 | exifr | 7.1.3 | MIT | [local] `node_modules/exifr/package.json`, `LICENSE` | Sí | Aviso MIT |
-| @supabase/supabase-js | no instalado | MIT según su repositorio | [sin acreditar] no está en `package.json` ni en `node_modules` en esta revisión; por verificar al instalar (repositorio: https://github.com/supabase/supabase-js) | Previsto: sí | Previsto: aviso MIT |
-| tus-js-client | no instalado | MIT según su repositorio | [sin acreditar] ídem; por verificar al instalar (https://github.com/tus/tus-js-client) | Previsto: sí | Previsto: aviso MIT |
+| @supabase/supabase-js | 2.120.1 | MIT | [local] `node_modules/@supabase/supabase-js/package.json` y su fichero `LICENSE` | Sí | Aviso MIT |
+| tus-js-client | 4.3.1 | MIT | [local] `node_modules/tus-js-client/package.json` y su fichero `LICENSE` | Sí | Aviso MIT |
 
 Dependencias de desarrollo (`@types/react`, `@types/react-dom`, `@vitejs/plugin-react`,
 `typescript`, `vite`, `vite-plugin-pwa`, `vitest`): no van en el paquete servido, solo en la
@@ -63,27 +63,30 @@ trabajador de servicio) **no se han auditado**. Pendiente: generar el informe de
 
 Evidencia:
 
-- BirdNET+ V3.0: [local] `datos/birdnet/empaquetar_v3.py` (constantes `ZENODO`, `ZIP_SHA256`,
-  `LICENCIA = "Apache-2.0"`, `ATRIBUCION`, `CITA`) y `README.md`, sección «Licencias y
-  restricciones heredadas». La licencia de los pesos **no se ha comprobado contra la ficha de
-  Zenodo en esta revisión**: figura solo en el código propio y el README. [fuente]
-  https://zenodo.org/records/24362980 — verificar el campo «Licencia» y el texto de la política
-  de uso aceptable. Según el README del repositorio, esa política prohíbe facilitar la caza
-  furtiva, la vigilancia de personas y el uso militar, y usar el nombre BirdNET como marca de una
-  aplicación derivada; esto último **condiciona el nombre comercial y el marketing** del
-  producto. La política de uso aceptable no se ha leído en origen: **sin acreditar** su texto.
+- BirdNET+ V3.0: [local] `datos/birdnet/empaquetar_v3.py` (dirección, huellas SHA-256, licencia
+  y cita). **[fuente, comprobado el 20-12-2026]** la ficha de Zenodo
+  (`https://zenodo.org/api/records/24362980`) declara la licencia `apache2.0`, versión 3.0.1, y
+  el registro incluye `MODEL_LICENSE.txt` (Apache 2.0, «cubre los pesos entrenados») y
+  `ACCEPTABLE_USE.txt`, leídos en origen. La política de uso aceptable dice de sí misma que «no
+  añade condiciones a la licencia». Pide no facilitar la caza furtiva, la vigilancia de personas
+  ni el uso militar, y no usar los nombres «BirdNET», «BirdNET+» o «BirdNET V3.0» de forma que
+  sugiera respaldo del proyecto original. Esto último **condiciona el nombre comercial y la
+  publicidad** del producto: se puede decir qué modelo se usa; no se puede llamar así a la
+  aplicación.
 - BirdNET V2.4: [local] `README.md` («sus pesos están bajo CC BY-NC-SA 4.0»). [fuente]
   https://github.com/kahst/BirdNET-Analyzer (comprobar licencia de los pesos).
-- PlantCLEF 2024: [local] `README.md`. [fuente] https://zenodo.org/records/10848263 (comprobar).
+- PlantCLEF 2024: [local] `README.md`. **[fuente, comprobado el 20-12-2026]** la ficha de Zenodo
+  (`https://zenodo.org/api/records/10848263`) declara la licencia `cc-by-4.0`.
 - FungiTastic: [local] `README.md`. [fuente] Hugging Face del grupo BVRA (URL exacta del modelo
   no fijada en el repositorio: **sin acreditar** el enlace).
 - ONNX Runtime Web y TensorFlow.js: [local] campo `license` de sus `package.json`.
 
-Nota: aunque PlantCLEF 2024 afinó DINOv2 de Meta, la licencia del modelo base (DINOv2 está
-publicado bajo Apache-2.0 en su versión actual, pero los pesos originales tuvieron otras
-condiciones) **no se ha comprobado**: **sin acreditar** la cadena de licencias del modelo base y
-de los datos de entrenamiento de PlantCLEF. Revisión legal pendiente antes de comercializar el
-reconocimiento de plantas.
+Nota sobre PlantCLEF 2024: es un DINOv2 de Meta afinado. El repositorio de DINOv2 lleva un
+fichero `LICENSE` Apache 2.0 [fuente, comprobado el 20-12-2026:
+`https://github.com/facebookresearch/dinov2`]; su README menciona además una licencia no
+comercial para un modelo concreto de rayos X, que no es el que usa PlantCLEF. Queda **sin
+acreditar** la licencia de las imágenes de Pl@ntNet con que se entrenó: los pesos se publican
+bajo CC BY 4.0, pero conviene revisión legal antes de vender el reconocimiento de plantas.
 
 ## 3. Datos y conjuntos
 
@@ -125,22 +128,39 @@ muestra al usuario **no se ha verificado**.
 Lista cerrada de piezas que **no pueden** ir en una edición comercial:
 
 1. **BirdNET V2.4**: pesos CC BY-NC-SA 4.0. Incluye el trabajador de Python
-   (`trabajadores/birdnet/`, que lo carga con `iterate_audio_chunks` de BirdNET-Analyzer) y, en el
-   cliente, la ruta de ejecución con TensorFlow.js (`cliente/src/birdnet/trabajador.ts`). Si se
-   retira V2.4, `@tensorflow/tfjs` deja de ser necesario y puede quitarse de `package.json`.
+   (`trabajadores/birdnet/`) y, en el cliente, su ejecutor con TensorFlow.js.
 2. **FungiTastic / Danish Fungi**: pesos y metadatos CC BY-NC 4.0. Es el único modelo de hongos
    del proyecto: **la identificación de hongos por foto queda sin modelo** en la edición
-   comercial hasta encontrar uno con licencia compatible (esto afecta al caso de uso principal
-   del cuaderno).
-3. **Pl@ntNet en nivel gratuito**: no comercial; solo con contrato de pago.
+   comercial hasta encontrar uno con licencia compatible.
+3. **Pl@ntNet en nivel gratuito**: no comercial; solo con contrato de pago. No tiene código en
+   el cliente: es un conector de Python que corre en el ordenador.
+
+### Cómo se aplica
+
+La edición comercial se construye con `VITE_EDICION=comercial` (`cliente/src/edicion.ts`):
+
+- **En el paquete.** El ejecutor de V2.4 se sustituye por un módulo vacío al construir
+  (`cliente/vite.config.ts`). Comprobado: la construcción comercial tiene un trabajador menos,
+  no contiene TensorFlow.js y pesa 1,8 MB menos (32,4 MB frente a 34,3 MB).
+- **En la descarga diferida.** Un `.modelo` lleva su licencia en la cabecera. La edición
+  comercial rechaza, al importar un fichero y al traerlo de una dirección, todo modelo cuya
+  licencia no esté en una lista cerrada (Apache 2.0, MIT, BSD de tres cláusulas, CC BY 4.0,
+  CC0). Una licencia con «NC» o desconocida se trata como no acreditada.
+- **Lo que ya estaba en el aparato.** Un modelo no admitido instalado antes se enseña como no
+  utilizable y no se carga. No se borra: es del usuario.
+- **Los hongos sin modelo.** La ficha de caracteres de campo (láminas, anillo, volva, esporada)
+  y las fotos no dependen de ningún modelo, y la determinación manual tampoco.
+
+El único modelo que se sirve con la aplicación es BirdNET+ V3.0.
+
+**Lo que esta rama no hace**: el flujo de GitHub Pages sigue construyendo la edición personal.
+Publicar la comercial es una decisión de despliegue, con su dominio (docs/mudanza.md).
 
 ## 7. Sin acreditar / pendiente de revisión legal
 
 - Licencia del propio código: sin `LICENSE` (decisión del titular).
-- Licencia de BirdNET+ V3.0 en la ficha de Zenodo y texto de la política de uso aceptable (solo
-  consta en el código y el README propios). Efecto de la cláusula de marca sobre el nombre del
-  producto.
-- Cadena de licencias del modelo base de PlantCLEF 2024 y de sus datos de entrenamiento.
+- Efecto de la petición de marca de BirdNET sobre el nombre y la publicidad del producto.
+- Licencia de las imágenes de entrenamiento de PlantCLEF 2024.
 - Licencia del conjunto del backbone de GBIF (la ficha dice CC0 según la fuente indicada, sin
   comprobar aquí) y condiciones de uso de la API.
 - Licencia del estilo de mapa derivado de Protomaps y de los mosaicos prefabricados.
@@ -152,5 +172,8 @@ Lista cerrada de piezas que **no pueden** ir en una edición comercial:
 - Obligaciones de atribución agregadas (pantalla de créditos): CC BY (PlantCLEF), CC BY-SA
   (Wikipedia, que además impone misma licencia al texto de las fichas), ODbL (OpenStreetMap),
   Apache-2.0 (BirdNET+, TensorFlow.js), MIT/BSD (bibliotecas) y OFL (Noto Sans).
-- `@supabase/supabase-js` y `tus-js-client`: previstos, MIT según sus repositorios, por verificar
-  al instalar.
+- Dependencias que arrastra el paquete de ejecución (193 entradas en `package-lock.json`, sin
+  las de desarrollo): 92 MIT, 16 ISC, 20 BSD, 12 Apache 2.0 o doble MIT/Apache, 1 0BSD y 2 sin
+  campo de licencia en el lock. Todas las declaradas son permisivas; no se ha leído el texto
+  de cada una. Las dos sin campo son `wa-sqlite` (su fichero `LICENSE` es MIT) y
+  `combine-errors`, que arrastra `tus-js-client`: su fichero `License.md` es MIT.

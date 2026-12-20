@@ -1,7 +1,8 @@
 # Cuaderno de campo
 
 Cuaderno de campo naturalista digital. Registra observaciones **sin cobertura**: posición GPS,
-foto, audio y nota, con la hora y su zona. Uso **personal y no comercial** — ver
+foto, audio y nota, con la hora y su zona. Tiene dos ediciones: la **personal**, que admite
+modelos de uso no comercial, y la **comercial**, que los deja fuera — ver
 [Licencias y restricciones heredadas](#licencias-y-restricciones-heredadas), que no es una
 formalidad: parte de lo que usa el proyecto prohíbe el uso comercial.
 
@@ -11,12 +12,13 @@ red móvil, y eso es la restricción que manda sobre el diseño entero.
 Se usa en **https://asensio94.github.io/cuaderno-campo/**, instalada en el teléfono (ver
 [Dónde vive](#dónde-vive)).
 
-> **Estado: mantenimiento.** Sigue funcionando y se corrigen sus fallos, pero por ahora no se le añaden funciones.
+> **Estado: en desarrollo.** La versión publicada es la de uso local. La sincronización opcional entre aparatos está en una rama candidata, probada contra una pila local y sin desplegar.
 
 ## Cómo funciona
 
-1. **Local primero.** Funciona completo sin red. La sincronización es un lujo opcional, nunca
-   una condición para apuntar.
+1. **Local primero.** Funciona completo sin red y sin cuenta. La
+   [sincronización](#sincronización-opcional-entre-aparatos) es opcional, nunca una condición
+   para apuntar.
 2. **Registro de sucesos, solo añadir.** Nada se sobrescribe ni se borra: el estado actual es una
    proyección del registro. Corregir es emitir otro suceso que parchea el anterior; retractar es
    otro suceso más. El registro es la verdad.
@@ -32,6 +34,35 @@ Los detalles del modelo de datos, el registro y sus invariantes están en
 [ADR-0001](docs/adr/0001-modelo-de-datos-y-registro-de-sucesos.md).
 
 Cada pieza, de la copia de seguridad a los modelos, se cuenta a continuación con sus comandos.
+
+### Sincronización opcional entre aparatos
+
+Con una cuenta, un cuaderno se puede ver y completar desde otro aparato —apuntar la seta en el
+monte con el teléfono y mirarla luego en el ordenador, con la guía al lado— y compartir con
+quien su dueño invite, para solo ver o para ver y editar. Sin cuenta, nada cambia y nada sale
+del aparato.
+
+- **Nada sube hasta que se activa**, cuaderno a cuaderno, después de ver qué va a salir.
+- **Privado al crearse.** Los permisos se aplican en el servidor, en las filas y en los
+  archivos. Solo el dueño invita, retira el acceso y elimina el cuaderno de la nube.
+- **Lo que no sale del aparato**: la posición exacta de las observaciones marcadas como
+  sensibles, los metadatos de las fotos, los modelos, los mapas y las cachés.
+- **Sin cobertura se apunta igual.** Lo pendiente sube al volver la red, sin duplicar.
+- **Nada se publica**: esto no manda observaciones a ningún portal.
+
+Vive en un proyecto de Supabase propio, independiente de Terra Aperta. La aplicación solo
+lleva la dirección del proyecto y su clave publicable; sin ellas, es la de siempre. El diseño
+está en [docs/sincronizacion/diseno.md](docs/sincronizacion/diseno.md), los pasos para
+levantarlo en [docs/sincronizacion/despliegue.md](docs/sincronizacion/despliegue.md) y qué
+datos trata en [docs/privacidad/datos.md](docs/privacidad/datos.md).
+
+```bash
+npx supabase start     # la pila local, con Docker
+npm run prueba:sinc    # 26 pruebas con tres cuentas ficticias
+```
+
+**No está desplegado.** Está probado contra la pila local; falta el proyecto gestionado, el
+ensayo en un navegador con dos direcciones y un teléfono.
 
 ### Copia de seguridad y exportación
 
@@ -456,9 +487,9 @@ de inicio. Se publica desde `principal` con el workflow de `.github/workflows/pa
 despliegue va detrás de los tipos y las pruebas.
 
 Ese origen es **el** origen: OPFS se indexa por su cadena, así que el cuaderno de
-`asensio94.github.io` no es el de ningún otro sitio. Mudarlo a un dominio propio más adelante
-obliga a exportar el registro e importarlo en el origen nuevo — posible, porque el registro es de
-solo añadir y se exporta entero, pero es trabajo. Y cuidado con publicar otras PWA en
+`asensio94.github.io` no es el de ningún otro sitio. Mudarlo a un dominio propio obliga a
+llevar el cuaderno en una copia y restaurarlo allí; está preparado, con comprobación de recuentos
+y huellas y sin redirigir a nadie, en [docs/mudanza.md](docs/mudanza.md). Y cuidado con publicar otras PWA en
 `asensio94.github.io`: todas comparten origen, y por tanto almacén.
 
 ### Puesta en marcha
@@ -525,8 +556,14 @@ apartado de [Cómo funciona](#cómo-funciona).
 
 ### Licencias y restricciones heredadas
 
-El proyecto es de uso **personal y no comercial**. No es una preferencia, es lo que permiten sus
-piezas:
+La **edición personal** es de uso no comercial. No es una preferencia, es lo que permiten sus
+piezas. La **edición comercial** (`VITE_EDICION=comercial` al construir) deja fuera las que lo
+prohíben: no lleva el ejecutor de BirdNET V2.4 y rechaza cualquier modelo con licencia no
+comercial o sin acreditar, también si se trae después. El inventario completo, con qué está
+comprobado y qué no, en [docs/licencias.md](docs/licencias.md). En la edición comercial no hay,
+hoy, identificador de hongos: la ficha de caracteres y las fotos funcionan sin él.
+
+Las piezas:
 
 - **BirdNET+ V3.0** (el modelo del teléfono desde noviembre de 2026): pesos y etiquetas bajo
   **Apache 2.0**, con una política de uso aceptable que no añade condiciones a la licencia
