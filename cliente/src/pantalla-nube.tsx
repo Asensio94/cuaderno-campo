@@ -17,7 +17,7 @@ import { ALCANCE_POR_DEFECTO } from './sinc/redaccion.ts';
 import type { Alcance } from './sinc/redaccion.ts';
 import { escuchar, estado as estadoSinc, sincronizarAhora } from './sinc/servicio.ts';
 import type { Estado } from './sinc/servicio.ts';
-import { alCambiarSesion, canjearCodigo, configuracion, pedirCodigo, salir, sesion, vinculo } from './sinc/sesion.ts';
+import { alCambiarSesion, canjearCodigo, configuracion, pedirCodigo, salir, salirEnLosDemas, sesion, vinculo } from './sinc/sesion.ts';
 
 const PAPEL: Record<string, string> = { propietario: 'tuyo', editor: 'puedes editar', lector: 'solo lectura' };
 const fecha = (iso: string) => new Date(iso).toLocaleString('es', { dateStyle: 'medium', timeStyle: 'short' });
@@ -128,6 +128,13 @@ export function PantallaNube({ nombreCuaderno, observador, cerrar }: { nombreCua
             </p>
             <button type="button" className="secundario" disabled={ocupado} onClick={() => void hacer(salir, 'Sesión cerrada en este navegador. El cuaderno sigue en este aparato.')}>
               Cerrar sesión
+            </button>
+            <p className="ayuda">
+              ¿Has perdido un teléfono o has entrado en un ordenador ajeno? Cierra la sesión en los
+              demás aparatos: dejan de sincronizar en menos de una hora. Lo ya subido sigue en la nube.
+            </p>
+            <button type="button" className="secundario" disabled={ocupado} onClick={() => void hacer(salirEnLosDemas, 'Sesión cerrada en los demás aparatos. Aquí sigue abierta.')}>
+              Cerrar la sesión en los demás aparatos
             </button>
           </Bloque>
 

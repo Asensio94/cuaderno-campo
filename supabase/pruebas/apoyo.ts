@@ -60,7 +60,7 @@ export function administrador(): SupabaseClient {
   return createClient(e.url, e.privilegiada, { auth: { persistSession: false, autoRefreshToken: false } });
 }
 
-async function codigoDelCorreo(correo: string): Promise<string> {
+export async function codigoDelCorreo(correo: string): Promise<string> {
   const e = entorno();
   for (let intento = 0; intento < 40; intento += 1) {
     const lista = (await (await fetch(`${e.correo}/api/v1/search?query=${encodeURIComponent(`to:${correo}`)}`)).json()) as {

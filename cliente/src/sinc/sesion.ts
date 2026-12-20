@@ -120,6 +120,16 @@ export async function salir(): Promise<void> {
   await sb.auth.signOut({ scope: 'local' });
 }
 
+/** Cierra la sesión en **todos los demás** aparatos de esta cuenta y la deja abierta aquí. Es
+ * lo que hay que hacer al perder un teléfono: su sesión deja de poder renovarse. El permiso que
+ * ya tuviera en la mano dura lo que le quede de vida (como mucho `jwt_expiry`, una hora), y sus
+ * apuntes sin subir se quedan en él; los ya subidos no los pierde nadie. */
+export async function salirEnLosDemas(): Promise<void> {
+  const sb = await supabase();
+  const { error } = await sb.auth.signOut({ scope: 'others' });
+  if (error) throw new Error(error.message);
+}
+
 /** Avisa cuando cambia la sesión, también si el cambio viene de otra pestaña. */
 export async function alCambiarSesion(avisar: (s: Session | null) => void): Promise<() => void> {
   const sb = await supabase();
