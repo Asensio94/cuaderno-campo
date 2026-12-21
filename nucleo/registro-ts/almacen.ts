@@ -67,11 +67,17 @@ export interface Informe {
   /** Sucesos guardados cuya carga se cambió por la que llegaba (ver `Conciliador`). Solo
    * aparece si hubo alguno. */
   readonly sustituidos?: number;
+  /** Sucesos que llegaron con una carga que no se pudo acreditar y se guardaron aparte, sin
+   * tocar lo vigente (ver `Decision`, `apartar`). Solo aparece si hubo alguno. */
+  readonly apartados?: number;
 }
 
 /** Qué hacer con un suceso que llega con el identificador de uno guardado y otra carga.
  *
  * `quedarse`: lo guardado vale más; el que llega cuenta como repetido.
+ * `apartar`: parece legítimo pero no se puede acreditar (por ejemplo, un «original» de un apunte
+ * redactado cuya huella no es la que declaró quien lo redactó). No entra ni sustituye nada: se
+ * guarda en `cdc_apartado` con su motivo, para que una persona decida. Nada se pierde.
  * `sustituir`: el que llega es la versión completa de lo guardado. El registro no cambia —es
  * añadido y lo guardan dos disparadores—: la versión completa se guarda al lado, en
  * `cdc_original`, y las lecturas la toman de la vista `suceso_vigente`.
@@ -81,8 +87,14 @@ export interface Informe {
  * identificador: eso es de quien sincroniza (la redacción de posiciones de cliente/src/sinc/).
  * Sin conciliador, todo es `conflicto`, no se crea nada y el almacén es el gemelo exacto del de
  * Python. */
-export type Decision = 'quedarse' | 'sustituir' | 'conflicto';
-export type Conciliador = (guardado: Suceso, llega: Suceso) => Decision;
+export type Decision = 'quedarse' | 'sustituir' | 'apartar' | 'conflicto';
+/** `originalDeclarado`: si `guardado` bajó redactado de la nube, la huella de su original tal
+ * como la declaró el servidor (`anadir`, opción `procedencia`). */
+export type Conciliador = (
+  guardado: Suceso,
+  llega: Suceso,
+  contexto: { readonly originalDeclarado: string | undefined },
+) => Decision;
 
 /** La superposición. Contabilidad local de este aparato, no un dato del cuaderno: por eso no es
  * una migración compartida con Python, que nunca recibe apuntes redactados. Tampoco se borra
@@ -98,6 +110,22 @@ CREATE TABLE IF NOT EXISTS "cdc_original" (
   PRIMARY KEY (suceso_id, carga_sha256)
 );
 CREATE UNIQUE INDEX IF NOT EXISTS "cdc_original_vigente" ON "cdc_original" (suceso_id) WHERE retirado_en IS NULL;
+-- La huella del original de cada apunte que bajó redactado, tal como la guardó el servidor. Es
+-- la única prueba de que un «original» que llega después lo es de verdad: que redactarlo dé lo
+-- mismo solo prueba que es compatible (dictamen de Codex, hallazgo 1).
+CREATE TABLE IF NOT EXISTS "cdc_procedencia" (
+  suceso_id       TEXT PRIMARY KEY,
+  original_sha256 TEXT NOT NULL,
+  anotado_en      TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS "cdc_apartado" (
+  suceso_id    TEXT NOT NULL,
+  carga        TEXT NOT NULL,
+  carga_sha256 TEXT NOT NULL,
+  motivo       TEXT NOT NULL,
+  guardado_en  TEXT NOT NULL,
+  PRIMARY KEY (suceso_id, carga_sha256)
+);
 CREATE VIEW IF NOT EXISTS "suceso_vigente" AS
   SELECT s.suceso_id, s.cuaderno_id, s.dispositivo_id, s.hlc, s.seq, s.registrado_en, s.tipo,
          s.tipo_version, s.sujeto_tipo, s.sujeto_id,
@@ -203,7 +231,7 @@ export class Almacen {
    * diciendo una cosa y el registro otra. */
   async anadir(
     sucesos: readonly Suceso[],
-    opciones: { verificar?: boolean } = {},
+    opciones: { verificar?: boolean; procedencia?: Readonly<Record<string, string>> } = {},
   ): Promise<Informe> {
     const lote = [...sucesos];
     if (!lote.length) return { nuevos: 0, repetidos: 0, reconstruida: false };
@@ -214,19 +242,30 @@ export class Almacen {
     }
 
     return this.bd.transaccion(async () => {
-      const { nuevos, sustituciones } = await this.insertar(lote);
-      const repetidos = lote.length - nuevos.length - sustituciones.length;
+      const procedencia = Object.entries(opciones.procedencia ?? {});
+      if (procedencia.length && this.fuente !== 'suceso') {
+        // Primero, para que el conciliador la vea ya en este mismo lote. La primera que llega
+        // vale: el servidor no reescribe la de un apunte ya redactado.
+        await this.bd.correrMuchas(
+          'INSERT OR IGNORE INTO "cdc_procedencia" (suceso_id, original_sha256, anotado_en) VALUES (?, ?, ?)',
+          procedencia.map(([id, sha]) => [id, sha, ahora()]),
+        );
+      }
+      const { nuevos, sustituciones, apartados } = await this.insertar(lote);
+      if (apartados.length) await this.apartar(apartados);
+      const repetidos = lote.length - nuevos.length - sustituciones.length - apartados.length;
+      const extra = apartados.length ? { apartados: apartados.length } : {};
       if (sustituciones.length) {
         await this.sustituir(sustituciones);
         // Cambió la carga de sucesos ya plegados: el incremental no sirve.
         await this.reconstruirAqui();
-        return { nuevos: nuevos.length, repetidos, reconstruida: true, sustituidos: sustituciones.length };
+        return { nuevos: nuevos.length, repetidos, reconstruida: true, sustituidos: sustituciones.length, ...extra };
       }
       if (!nuevos.length) {
-        return { nuevos: 0, repetidos: lote.length, reconstruida: false };
+        return { nuevos: 0, repetidos, reconstruida: false, ...extra };
       }
       const reconstruida = await this.proyectarNuevos(nuevos);
-      return { nuevos: nuevos.length, repetidos, reconstruida };
+      return { nuevos: nuevos.length, repetidos, reconstruida, ...extra };
     });
   }
 
@@ -247,6 +286,21 @@ export class Almacen {
     }
   }
 
+  private async apartar(lista: readonly (readonly [Suceso, string])[]): Promise<void> {
+    await this.bd.correrMuchas(
+      'INSERT OR IGNORE INTO "cdc_apartado" (suceso_id, carga, carga_sha256, motivo, guardado_en) VALUES (?, ?, ?, ?, ?)',
+      lista.map(([s, motivo]) => [s.suceso_id, s.carga, s.carga_sha256, motivo, ahora()]),
+    );
+  }
+
+  /** Lo apartado para revisar (ver `Decision`). */
+  async apartados(): Promise<{ suceso_id: string; carga_sha256: string; motivo: string }[]> {
+    if (this.fuente === 'suceso') return [];
+    return (await this.bd.todas('SELECT suceso_id, carga_sha256, motivo FROM "cdc_apartado" ORDER BY guardado_en, suceso_id')).map(
+      (f) => ({ suceso_id: String(f.suceso_id), carga_sha256: String(f.carga_sha256), motivo: String(f.motivo) }),
+    );
+  }
+
   /** Vuelve a leer el registro tal cual llegó: retira toda superposición vigente y repliega. No
    * borra nada; una restauración posterior la reactiva. Devuelve cuántas retiró. */
   async deshacerSustituciones(): Promise<number> {
@@ -264,10 +318,13 @@ export class Almacen {
   /** Inserta los que no estaban. Los repetidos idénticos se ignoran (P3); un mismo
    * identificador con contenido distinto es corrupción y para la ingesta, salvo que el
    * conciliador lo reconozca (ver `Conciliador`). */
-  private async insertar(
-    lote: readonly Suceso[],
-  ): Promise<{ nuevos: Suceso[]; sustituciones: (readonly [Suceso, Suceso])[] }> {
+  private async insertar(lote: readonly Suceso[]): Promise<{
+    nuevos: Suceso[];
+    sustituciones: (readonly [Suceso, Suceso])[];
+    apartados: (readonly [Suceso, string])[];
+  }> {
     const existentes = new Map<string, Suceso>();
+    const declarados = new Map<string, string>();
     for (const trozo of trozos(lote.map((s) => s.suceso_id), TROZO)) {
       const hueco = trozo.map(() => '?').join(',');
       for (const fila of await this.bd.todas(
@@ -277,38 +334,60 @@ export class Almacen {
         const s = sucesoDeFila(fila);
         existentes.set(s.suceso_id, s);
       }
+      if (this.fuente !== 'suceso') {
+        for (const fila of await this.bd.todas(
+          `SELECT suceso_id, original_sha256 FROM "cdc_procedencia" WHERE suceso_id IN (${hueco})`,
+          trozo,
+        )) declarados.set(String(fila.suceso_id), String(fila.original_sha256));
+      }
     }
+    const conciliar = (guardado: Suceso, llega: Suceso): Decision =>
+      this.conciliador?.(guardado, llega, { originalDeclarado: declarados.get(guardado.suceso_id) }) ?? 'conflicto';
 
     const nuevos: Suceso[] = [];
     const vistos = new Map<string, Suceso>();
     const sustituciones = new Map<string, readonly [Suceso, Suceso]>();
+    const apartados: (readonly [Suceso, string])[] = [];
     const distinto = (s: Suceso): never => {
       throw new ErrorAlmacen(
         `${s.suceso_id}: ya está en el registro con contenido distinto. ` +
           'El registro es añadido: esto es corrupción o falsificación, no un reintento.',
       );
     };
+    const motivoApartado = 'original sin procedencia acreditada';
     for (const s of lote) {
       const sustituido = sustituciones.get(s.suceso_id);
       const guardado = sustituido ? sustituido[1] : existentes.get(s.suceso_id);
       if (guardado !== undefined) {
         if (mismoSuceso(guardado, s)) continue;
-        const decision = this.conciliador?.(guardado, s) ?? 'conflicto';
+        // Si en este mismo lote ya se aceptó un original, el siguiente se mide contra la fila
+        // base (lo redactado): así solo puede ganar el que acredite la procedencia.
+        const base = sustituido ? sustituido[0] : guardado;
+        const decision = conciliar(base, s);
         if (decision === 'conflicto') distinto(s);
-        if (decision === 'sustituir') {
-          sustituciones.set(s.suceso_id, [sustituido ? sustituido[0] : guardado, s]);
-        }
+        if (decision === 'apartar') apartados.push([s, motivoApartado]);
+        if (decision === 'sustituir') sustituciones.set(s.suceso_id, [base, s]);
         continue;
       }
       const visto = vistos.get(s.suceso_id);
       if (visto !== undefined) {
         if (mismoSuceso(visto, s)) continue;
-        // Dos versiones en el mismo lote: entra la que el conciliador prefiera, una sola vez.
-        const decision = this.conciliador?.(visto, s) ?? 'conflicto';
-        if (decision === 'conflicto') distinto(s);
-        if (decision === 'sustituir') {
+        // Dos versiones en el mismo lote. Para que el historial no dependa de cómo vinieron
+        // agrupadas (hallazgo 2), se hace lo mismo que en dos llamadas «nube y luego copia»: a la
+        // tabla base va la redactada y el original, si se acredita, a la superposición.
+        const ida = conciliar(visto, s);
+        const vuelta = ida === 'sustituir' ? ida : conciliar(s, visto);
+        if (ida === 'sustituir') {
+          sustituciones.set(s.suceso_id, [visto, s]);
+        } else if (vuelta === 'sustituir') {
+          // `s` es la redactada y `visto` su original: la base es `s`.
           vistos.set(s.suceso_id, s);
           nuevos[nuevos.indexOf(visto)] = s;
+          sustituciones.set(s.suceso_id, [s, visto]);
+        } else if (ida === 'apartar' || vuelta === 'apartar') {
+          apartados.push([s, motivoApartado]);
+        } else if (ida !== 'quedarse') {
+          distinto(s);
         }
         continue;
       }
@@ -324,7 +403,7 @@ export class Almacen {
     );
     // Un par que se deshace a sí mismo (A→B y luego B→A en el mismo lote) no es sustitución.
     const reales = [...sustituciones.values()].filter(([antes, despues]) => !mismoSuceso(antes, despues));
-    return { nuevos, sustituciones: reales };
+    return { nuevos, sustituciones: reales, apartados };
   }
 
   /** `seq` contiguo por dispositivo. Un hueco significa que falta un suceso, y sin él la

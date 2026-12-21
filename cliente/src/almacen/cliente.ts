@@ -29,7 +29,7 @@ export interface AlmacenRemoto {
     sujetoId: string,
     carga: Record<string, unknown>,
   ): Promise<Escrito>;
-  anadir(sucesos: readonly Suceso[], opciones?: { verificar?: boolean }): Promise<Informe>;
+  anadir(sucesos: readonly Suceso[], opciones?: { verificar?: boolean; procedencia?: Readonly<Record<string, string>> }): Promise<Informe>;
   reconstruir(): Promise<void>;
   proyeccion(): Promise<Proyeccion>;
   todos(): Promise<Suceso[]>;

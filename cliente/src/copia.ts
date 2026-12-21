@@ -11,7 +11,7 @@ import { empaquetarCopia, leerCopia } from '../../nucleo/registro-ts/copia.ts';
 import { adoptarCuaderno, almacen, cuadernoId, dispositivoId } from './campo.ts';
 import { guardar, leer, sha256 } from './medios.ts';
 import { ingerirRescatando } from './rescate.ts';
-import type { Descarte } from './rescate.ts';
+import type { Descarte, Divergencia } from './rescate.ts';
 
 export interface Exportada {
   readonly nombre: string;
@@ -96,6 +96,10 @@ export interface Restaurada {
   readonly sucesosRecuperados: number;
   /** Lo que no se pudo restaurar de una copia dañada (rescate.ts). Vacío si estaba sana. */
   readonly descartes: readonly Descarte[];
+  /** Apuntes que venían en más de una versión (rescate.ts). */
+  readonly divergencias: readonly Divergencia[];
+  /** Originales que no acreditaron su procedencia: guardados aparte para revisar. */
+  readonly sucesosApartados: number;
   readonly mediosGuardados: number;
   readonly mediosYaEstaban: number;
   readonly mediosCorruptos: number;
@@ -152,6 +156,8 @@ export async function importarCopia(fichero: Blob): Promise<Restaurada> {
     sucesosRepetidos: informe.repetidos,
     sucesosRecuperados: informe.sustituidos,
     descartes: informe.descartes,
+    divergencias: informe.divergencias,
+    sucesosApartados: informe.apartados,
     mediosGuardados: guardados,
     mediosYaEstaban: ya,
     mediosCorruptos: corruptos,

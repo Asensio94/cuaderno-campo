@@ -116,7 +116,7 @@ async function abrirAlmacen(): Promise<Almacen> {
  * interfaz y una consola remota. */
 const METODOS: Record<string, (a: Almacen, args: readonly unknown[]) => Promise<unknown>> = {
   anadir: (a, [sucesos, opciones]) =>
-    a.anadir(sucesos as Suceso[], (opciones ?? {}) as { verificar?: boolean }),
+    a.anadir(sucesos as Suceso[], (opciones ?? {}) as { verificar?: boolean; procedencia?: Record<string, string> }),
   reconstruir: (a) => a.reconstruir(),
   proyeccion: (a) => a.proyeccion(),
   todos: (a) => a.todos(),

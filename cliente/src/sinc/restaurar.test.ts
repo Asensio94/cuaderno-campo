@@ -47,6 +47,11 @@ async function telefono(extra = 0) {
   return a;
 }
 
+/** La procedencia que el servidor devuelve con cada apunte redactado (`original_sha256`) y que
+ * el motor pasa al almacén al bajar (motor.ts). */
+const PROCEDENCIA = new WeakMap<Suceso[], Record<string, string>>();
+const bajar = (a: Almacen, nube: Suceso[]) => a.anadir(nube, { verificar: true, procedencia: PROCEDENCIA.get(nube) });
+
 /** Lo que el motor habría subido de esos apuntes (motor.ts, «Subir el registro»). */
 async function comoEnLaNube(a: Almacen, hasta?: number): Promise<Suceso[]> {
   const politicas = new Map<string, Sensibilidad>();
@@ -54,10 +59,13 @@ async function comoEnLaNube(a: Almacen, hasta?: number): Promise<Suceso[]> {
     politicas.set(String(f['dwc:occurrenceID']), (f['cdc:politicaSensibilidad'] as Sensibilidad) ?? 'publico');
   }
   const salida: Suceso[] = [];
+  const procedencia: Record<string, string> = {};
   for (const s of await a.desde(TELEFONO, 0, hasta ?? 10_000)) {
-    const { redactado: _r, original_sha256: _o, ...resto } = await redactar(s, ALCANCE_POR_DEFECTO, (id) => politicas.get(id));
+    const { redactado, original_sha256, ...resto } = await redactar(s, ALCANCE_POR_DEFECTO, (id) => politicas.get(id));
+    if (redactado && original_sha256) procedencia[s.suceso_id] = original_sha256;
     salida.push(resto);
   }
+  PROCEDENCIA.set(salida, procedencia);
   return salida;
 }
 
@@ -68,7 +76,7 @@ test('un aparato con el cuaderno bajado de la nube restaura la copia del teléfo
   const movil = await telefono();
   const nube = await comoEnLaNube(movil);
   const ordenador = await conConciliador();
-  await ordenador.anadir(nube, { verificar: true });
+  await bajar(ordenador, nube);
   const distintos = (await movil.todos()).filter((s, i) => s.carga_sha256 !== nube[i].carga_sha256).length;
   // Redacta la posición de o2, el EXIF de la foto y el recorrido; nada más.
   assert.equal(distintos, 3);
@@ -90,7 +98,7 @@ test('un aparato con el cuaderno bajado de la nube restaura la copia del teléfo
   assert.deepEqual(await ordenador.anadir(copia.sucesos, { verificar: true }), { nuevos: 0, repetidos: copia.sucesos.length, reconstruida: false });
   // Y si vuelve a llegar la versión redactada (otra copia sacada de un aparato que bajó de la
   // nube, o un cursor que se repite), se queda el original y no se para nada.
-  assert.deepEqual(await ordenador.anadir(nube, { verificar: true }), { nuevos: 0, repetidos: nube.length, reconstruida: false });
+  assert.deepEqual(await bajar(ordenador, nube), { nuevos: 0, repetidos: nube.length, reconstruida: false });
   assert.deepEqual(await ordenador.todos(), await movil.todos());
   // La comprobación de mudanza da por presente lo que está aquí más completo.
   const c = await comprobarCopia({ ...copia, sucesos: nube }, { sucesos: () => ordenador.todos(), huellaDe: async () => null });
@@ -102,7 +110,7 @@ test('la copia trae lo que el teléfono apuntó después de su última subida, s
   const movil = await telefono(4);
   const total = (await movil.todos()).length;
   const ordenador = await conConciliador();
-  await ordenador.anadir(await comoEnLaNube(movil, total - 4), { verificar: true });
+  await bajar(ordenador, await comoEnLaNube(movil, total - 4));
   const informe = await ordenador.anadir((await copiaDe(movil)).sucesos, { verificar: true });
   assert.equal(informe.nuevos, 4);
   assert.equal(informe.sustituidos, 3);
@@ -115,7 +123,7 @@ test('la sustitución se puede deshacer y rehacer', async () => {
   const movil = await telefono();
   const nube = await comoEnLaNube(movil);
   const ordenador = await conConciliador();
-  await ordenador.anadir(nube, { verificar: true });
+  await bajar(ordenador, nube);
   const antes = await ordenador.todos();
   await ordenador.anadir((await copiaDe(movil)).sucesos, { verificar: true });
   assert.equal(await ordenador.deshacerSustituciones(), 3);
@@ -129,7 +137,7 @@ test('un «original» que no es el de esa redacción no entra, y no cambia nada'
   const movil = await telefono();
   const nube = await comoEnLaNube(movil);
   const ordenador = await conConciliador();
-  await ordenador.anadir(nube, { verificar: true });
+  await bajar(ordenador, nube);
   const antes = await ordenador.todos();
   const copia = (await copiaDe(movil)).sucesos;
   const i = copia.findIndex((s) => s.sujeto_id === 'o2' && s.tipo === 'ocurrencia.registrada');
@@ -168,7 +176,10 @@ test('reconocer una redacción: solo de su original, en las dos direcciones corr
     }
     assert.ok(esRedaccionDe(r, o), o.tipo);
     assert.ok(!esRedaccionDe(o, r), o.tipo);
-    assert.equal(conciliarRedaccion(r, o), 'sustituir');
+    assert.equal(conciliarRedaccion(r, o, { originalDeclarado: o.carga_sha256 }), 'sustituir');
+    // Sin procedencia, o con otra, no se impone: se aparta (dictamen de Codex, hallazgo 1).
+    assert.equal(conciliarRedaccion(r, o), 'apartar');
+    assert.equal(conciliarRedaccion(r, o, { originalDeclarado: 'f'.repeat(64) }), 'apartar');
     assert.equal(conciliarRedaccion(o, r), 'quedarse');
   }
   // Una redacción de un apunte no es redacción de otro, aunque se parezca.
@@ -226,4 +237,108 @@ test('copia inservible: sin nada que salvar, el error de siempre', async () => {
   const destino = await conConciliador();
   await assert.rejects(ingerirRescatando(copia, (s, o) => destino.anadir(s, o)), /no cuadra/);
   assert.equal((await destino.todos()).length, 0);
+});
+
+// --- Dictamen de Codex del 21-12-2026 ---------------------------------------------------------
+
+/** Una segunda versión de o2 con su propia huella válida y una latitud que cae en la misma celda
+ * que la verdadera: redactarla da lo mismo, así que «es compatible», pero no es la original. */
+async function o2Falso(copia: Suceso[]): Promise<Suceso[]> {
+  const i = copia.findIndex((s) => s.sujeto_id === 'o2' && s.tipo === 'ocurrencia.registrada');
+  const carga = canonico({ ...JSON.parse(copia[i].carga), 'dwc:decimalLatitude': 43.2346 });
+  const falso: Suceso = { ...copia[i], carga, carga_sha256: await sha256Hex(carga) };
+  return copia.map((s, j) => (j === i ? falso : s));
+}
+const latitudDeO2 = async (a: Almacen) =>
+  JSON.parse((await a.todos()).find((s) => s.sujeto_id === 'o2' && s.tipo === 'ocurrencia.registrada')!.carga)['dwc:decimalLatitude'];
+
+test('hallazgo 1: un «original» compatible pero sin la procedencia declarada se aparta, no sustituye', async () => {
+  const movil = await telefono();
+  const nube = await comoEnLaNube(movil);
+  const ordenador = await conConciliador();
+  await bajar(ordenador, nube);
+  const redactada = await latitudDeO2(ordenador);
+  const falsa = await o2Falso((await copiaDe(movil)).sucesos);
+  // La premisa del hallazgo: el falso es redacción-compatible con lo que bajó.
+  const r2 = nube.find((s) => s.sujeto_id === 'o2' && s.tipo === 'ocurrencia.registrada')!;
+  assert.ok(esRedaccionDe(r2, falsa.find((s) => s.suceso_id === r2.suceso_id)!));
+
+  const informe = await ordenador.anadir(falsa, { verificar: true });
+  assert.equal(informe.apartados, 1);
+  assert.equal(informe.sustituidos, 2, 'la foto y el recorrido, que sí acreditan su procedencia');
+  assert.equal(await latitudDeO2(ordenador), redactada, 'se sigue viendo lo redactado, no 43,2346');
+  assert.deepEqual((await ordenador.apartados()).map((a) => a.suceso_id), [r2.suceso_id]);
+  // Y el verdadero, después, sí entra.
+  assert.equal((await ordenador.anadir((await copiaDe(movil)).sucesos, { verificar: true })).sustituidos, 1);
+  assert.equal(await latitudDeO2(ordenador), 43.2345);
+  assert.deepEqual(await ordenador.todos(), await movil.todos());
+});
+
+test('hallazgo 1: sin procedencia (bajado sin ella) ningún original se impone', async () => {
+  const movil = await telefono();
+  const ordenador = await conConciliador();
+  await ordenador.anadir(await comoEnLaNube(movil), { verificar: true });
+  const informe = await ordenador.anadir((await copiaDe(movil)).sucesos, { verificar: true });
+  assert.equal(informe.sustituidos, undefined);
+  assert.equal(informe.apartados, 3);
+});
+
+test('hallazgo 2: un solo lote con las dos versiones deja el mismo historial que dos llamadas, en cualquier orden', async () => {
+  const movil = await telefono();
+  const nube = await comoEnLaNube(movil);
+  const copia = (await copiaDe(movil)).sucesos;
+  const procedencia = PROCEDENCIA.get(nube);
+  const crudas = async (a: Almacen) => (await a.bd.todas('SELECT carga_sha256 FROM suceso ORDER BY hlc, suceso_id')).map((f) => f.carga_sha256);
+
+  for (const lote of [[...nube, ...copia], [...copia, ...nube]]) {
+    const a = await conConciliador();
+    const informe = await a.anadir(lote, { verificar: true, procedencia });
+    assert.equal(informe.sustituidos, 3);
+    // A la tabla base va siempre lo redactado, como si hubiera bajado antes de restaurar.
+    assert.deepEqual(await crudas(a), nube.map((s) => s.carga_sha256));
+    assert.deepEqual(await a.todos(), await movil.todos());
+    // Y deshacer vuelve a lo redactado, igual que por el otro camino.
+    assert.equal(await a.deshacerSustituciones(), 3);
+    assert.equal(await latitudDeO2(a), await latitudDeO2(await (async () => { const b = await conConciliador(); await bajar(b, nube); return b; })()));
+  }
+  // El falso en el mismo lote tampoco entra por la puerta de atrás.
+  const a = await conConciliador();
+  const informe = await a.anadir([...nube, ...(await o2Falso(copia))], { verificar: true, procedencia });
+  assert.equal(informe.apartados, 1);
+  assert.notEqual(await latitudDeO2(a), 43.2346);
+});
+
+test('hallazgo 4: una copia dañada de un apunte junto a la buena no tira lo que sigue, en ningún orden', async () => {
+  const movil = await telefono(3);
+  const buenos = (await copiaDe(movil)).sucesos;
+  assert.equal(buenos.length, 10);
+  const danado: Suceso = { ...buenos[1], carga: buenos[1].carga.replace('}', ',"x":1}') };
+  for (const copia of [[buenos[0], danado, ...buenos.slice(1)], [...buenos, danado], [danado, ...[...buenos].reverse()]]) {
+    const destino = await conConciliador();
+    const r = await ingerirRescatando(copia, (s, o) => destino.anadir(s, o));
+    assert.equal(r.nuevos, 10, 'entran los diez buenos');
+    assert.deepEqual(r.descartes, []);
+    assert.equal(r.divergencias.length, 1);
+    assert.equal(r.divergencias[0].seq, buenos[1].seq);
+    assert.deepEqual(await destino.todos(), await movil.todos());
+  }
+});
+
+test('hallazgo 4: dos versiones válidas del mismo apunte no pasan en silencio, en ningún orden', async () => {
+  const movil = await telefono(3);
+  const buenos = (await copiaDe(movil)).sucesos;
+  const k = buenos.findIndex((s) => s.tipo === 'nota.escrita');
+  const carga = canonico({ ...JSON.parse(buenos[k].carga), 'cdc:cuerpoMarkdown': 'Otra cosa' });
+  const otra: Suceso = { ...buenos[k], carga, carga_sha256: await sha256Hex(carga) };
+  for (const copia of [[...buenos, otra], [otra, ...buenos]]) {
+    const destino = await conConciliador();
+    const r = await ingerirRescatando(copia, (s, o) => destino.anadir(s, o));
+    assert.equal(r.divergencias.length, 1);
+    assert.equal(r.divergencias[0].seq, buenos[k].seq);
+    // Entra el tramo inequívoco y lo demás se descarta diciendo por qué; nada se elige a ciegas.
+    assert.equal(r.nuevos, k);
+    assert.equal(r.descartes.length, 1);
+    assert.equal(r.descartes[0].desdeSeq, buenos[k].seq);
+    assert.match(r.descartes[0].motivo, /versiones distintas/);
+  }
 });

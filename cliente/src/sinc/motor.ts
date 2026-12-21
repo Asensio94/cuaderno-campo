@@ -80,7 +80,7 @@ export interface Local {
   cursor(dispositivo: string): Promise<number>;
   desde(dispositivo: string, seq: number, limite?: number): Promise<Suceso[]>;
   dispositivos(): Promise<string[]>;
-  anadir(sucesos: readonly Suceso[], opciones?: { verificar?: boolean }): Promise<Informe>;
+  anadir(sucesos: readonly Suceso[], opciones?: { verificar?: boolean; procedencia?: Readonly<Record<string, string>> }): Promise<Informe>;
   filas(tabla: string): Promise<Fila[]>;
   /** El medio tal como está en el aparato, o null si no está. */
   medio(hash: string): Promise<Blob | null>;
@@ -240,7 +240,11 @@ export async function sincronizar(local: Local, remoto: Remoto, o: Opciones): Pr
         let informe: Informe;
         try {
           conflictos = detectarConflictos(pendientesMios, llegan);
-          informe = await local.anadir(llegan.map(sinExtras), { verificar: true });
+          // Con su procedencia: la huella del original de lo que baja redactado (hallazgo 1).
+          const procedencia = Object.fromEntries(
+            llegan.filter((s) => s.redactado && s.original_sha256).map((s) => [s.suceso_id, s.original_sha256 as string]),
+          );
+          informe = await local.anadir(llegan.map(sinExtras), { verificar: true, procedencia });
         } catch (error) {
           // Un apunte que este aparato no sabe incorporar (de una versión más nueva, o mal
           // hecho). El registro de ese aparato se queda donde estaba y se dice; lo de los demás

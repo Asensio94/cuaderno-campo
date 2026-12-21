@@ -45,7 +45,7 @@ import type {
 import { FormularioCaracteres, ResumenCaracteres, gruposApuntados } from './caracteres.tsx';
 import { actualizarAhora, useVersion } from './actualizar.ts';
 import { exportarCopia, importarCopia } from './copia.ts';
-import { describirDescartes } from './rescate.ts';
+import { describirDescartes, describirDivergencias } from './rescate.ts';
 import type { Restaurada } from './copia.ts';
 import { useGps } from './gps.ts';
 import type { EstadoGps } from './gps.ts';
@@ -444,6 +444,11 @@ function describirRestauracion(r: Restaurada): string {
       `${plural(r.sucesosRecuperados, 'apunte recupera', 'apuntes recuperan')} la posición exacta o los datos de la foto que la nube no guarda`,
     );
   }
+  if (r.sucesosApartados) {
+    partes.push(
+      `${plural(r.sucesosApartados, 'apunte apartado', 'apuntes apartados')} para revisar: traían una posición o unos datos de foto que no se pueden acreditar como los originales, y se ha dejado lo que había`,
+    );
+  }
   if (r.mediosGuardados || r.mediosYaEstaban) {
     partes.push(
       `${plural(r.mediosGuardados, 'medio guardado', 'medios guardados')}` +
@@ -460,7 +465,7 @@ function describirRestauracion(r: Restaurada): string {
     varios: ' La copia traía varios cuadernos.',
     ninguno: '',
   }[r.cuaderno];
-  return `Restaurados ${partes.join(', ')}.${cuaderno}${describirDescartes(r.descartes)}`;
+  return `Restaurados ${partes.join(', ')}.${cuaderno}${describirDescartes(r.descartes)}${describirDivergencias(r.divergencias)}`;
 }
 
 /** El botón de restaurar con su selector de fichero escondido. Sirve en el alta —un teléfono

@@ -187,10 +187,21 @@ export function esRedaccionDe(r: Suceso, o: Suceso): boolean {
   return false;
 }
 
-/** El conciliador del almacén del cliente (nucleo/registro-ts/almacen.ts, `Conciliador`). Lo
- * guardado redactado cede ante su original; el original guardado se queda ante su redacción. */
-export function conciliarRedaccion(guardado: Suceso, llega: Suceso): 'quedarse' | 'sustituir' | 'conflicto' {
-  if (esRedaccionDe(guardado, llega)) return 'sustituir';
+/** El conciliador del almacén del cliente (nucleo/registro-ts/almacen.ts, `Conciliador`).
+ *
+ * Lo guardado redactado cede ante su original **solo si es el suyo**: la huella del que llega
+ * tiene que ser la que el servidor declaró al bajarlo (`originalDeclarado`). Que redactarlo dé lo
+ * mismo prueba compatibilidad, no identidad: 43,2345 y 43,2346 caen en la misma celda (dictamen
+ * de Codex, hallazgo 1). Compatible pero sin acreditar: se aparta, no se impone ni se pierde.
+ * El original guardado se queda ante su redacción. */
+export function conciliarRedaccion(
+  guardado: Suceso,
+  llega: Suceso,
+  contexto: { readonly originalDeclarado: string | undefined } = { originalDeclarado: undefined },
+): 'quedarse' | 'sustituir' | 'apartar' | 'conflicto' {
+  if (esRedaccionDe(guardado, llega)) {
+    return contexto.originalDeclarado === llega.carga_sha256 ? 'sustituir' : 'apartar';
+  }
   if (esRedaccionDe(llega, guardado)) return 'quedarse';
   return 'conflicto';
 }
