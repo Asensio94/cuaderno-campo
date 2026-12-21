@@ -2304,3 +2304,220 @@ button.corregir-donde {
     display: block;
   }
 }
+
+/* --- Libreta: hojear y buscar ------------------------------------------------------------ */
+.libreta .barra-texto span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+.libreta-buscar input {
+  width: 100%;
+  min-height: var(--toque);
+  margin-bottom: 0.6rem;
+}
+.libreta-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.7rem;
+}
+.libreta-chips button {
+  min-height: 44px;
+  padding: 0.3rem 0.85rem;
+  border: 1px solid var(--linea);
+  border-radius: 999px;
+  background: var(--lienzo);
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+.libreta-chips button[aria-pressed='true'] {
+  background: var(--tinta);
+  border-color: var(--tinta);
+  color: var(--papel);
+  font-weight: 650;
+}
+.libreta-mas-cuerpo {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+  padding: 0 0 0.9rem;
+}
+.libreta-fila[aria-current='true'] .etiqueta {
+  background: var(--lienzo);
+}
+.libreta-mas-cuerpo label {
+  margin: 0;
+  min-width: 0;
+}
+.libreta-mas-cuerpo input,
+.libreta-mas-cuerpo select {
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  font: inherit;
+  padding: 0 0.6rem;
+  border: 1px solid var(--linea);
+  border-radius: var(--radio);
+  background: var(--lienzo);
+  color: var(--tinta);
+}
+.libreta-cuenta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 44px;
+  margin: 0 0 0.4rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.libreta-cuenta .secundario.compacto {
+  min-height: 44px;
+}
+.libreta .vacio .primario,
+.libreta .vacio .secundario {
+  margin-top: 1rem;
+}
+.libreta-grupo {
+  margin-bottom: 1.4rem;
+}
+.libreta-grupo ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.libreta-salida {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.6rem 0;
+  border-bottom: 2px solid var(--tinta);
+}
+.libreta-salida-texto {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.libreta-salida-texto span {
+  font-size: 0.85rem;
+}
+.libreta-salida .secundario.compacto {
+  min-height: 44px;
+}
+.libreta-portada {
+  flex: 0 0 auto;
+  width: 64px;
+  height: 64px;
+  border-radius: 8px;
+  object-fit: cover;
+  background: var(--realce);
+}
+.libreta-portada.vacia {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.libreta-portada.vacia .curvas {
+  margin: 0;
+}
+.libreta-fila {
+  display: flex;
+  width: 100%;
+  min-height: var(--toque);
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.7rem 0.4rem;
+  border: 0;
+  border-bottom: 1px solid var(--linea);
+  border-radius: 0;
+  background: transparent;
+  text-align: left;
+  font-weight: 400;
+}
+.libreta-fila[aria-current='true'] {
+  background: var(--realce);
+  box-shadow: inset 4px 0 0 var(--verde);
+}
+.libreta-fila.retractada .que {
+  text-decoration: line-through;
+}
+.libreta-hora {
+  flex: 0 0 3.2rem;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--tenue);
+  font-variant-numeric: tabular-nums;
+  padding-top: 0.15rem;
+}
+.libreta-fila-texto {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.libreta-fila-texto .que {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.libreta-marcas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+.libreta-mini {
+  flex: 0 0 auto;
+  width: 52px;
+  height: 52px;
+  border-radius: 6px;
+  object-fit: cover;
+  background: var(--realce);
+}
+.libreta-hueco {
+  display: none;
+}
+
+/* En el ordenador: la lista a la izquierda y la observación a su lado. */
+@media (min-width: 1100px) {
+  body.con-libreta main {
+    max-width: 30rem;
+    margin-left: 0;
+    border-right: 1px solid var(--linea);
+  }
+  .libreta-hueco {
+    position: fixed;
+    inset: 0 0 0 30rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    color: var(--tenue);
+    font-family: var(--serif);
+    font-size: 1.1rem;
+  }
+  .hoja.detalle.acoplada {
+    left: 30rem;
+    border-left: 1px solid var(--linea);
+  }
+  .hoja.detalle.acoplada .hoja-cuerpo {
+    display: block;
+    max-width: 44rem;
+  }
+  .hoja.detalle.acoplada .hoja-pie {
+    max-width: 44rem;
+  }
+}
+@media (min-width: 1700px) {
+  .hoja.detalle.acoplada .hoja-cuerpo {
+    display: grid;
+    max-width: 76rem;
+  }
+  .hoja.detalle.acoplada .hoja-pie {
+    max-width: 76rem;
+  }
+}

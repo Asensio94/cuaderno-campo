@@ -30,6 +30,7 @@ import {
   dispositivoId,
   enmendarOcurrencia,
   estado,
+  libreta as leerLibreta,
   fijarSensibilidad,
   limpiarCaracteres,
   iniciarSalida,
@@ -39,6 +40,7 @@ import {
   retractarOcurrencia,
 } from './campo.ts';
 import type {
+  EntradaLibreta,
   EstadoCampo,
   Identificacion,
   Lugar,
@@ -88,6 +90,8 @@ import { PanelImagen } from './imagen/panel.tsx';
 import { PantallaMapa } from './pantalla-mapa.tsx';
 import type { PuntoMapa } from './pantalla-mapa.tsx';
 import { PantallaFicha } from './pantalla-ficha.tsx';
+import { PantallaLibreta, guardarFiltros, leerFiltros } from './pantalla-libreta.tsx';
+import type { Filtros } from './libreta.ts';
 import { PantallaModelos } from './pantalla-modelos.tsx';
 import { PantallaSeries } from './pantalla-series.tsx';
 import type { SemillaSerie } from './pantalla-series.tsx';
@@ -788,8 +792,11 @@ function Inicio({
   recargar,
   registrar,
   avisoBorrador,
+  libreta,
 }: {
   campo: EstadoCampo;
+  /** Hojear y buscar en el cuaderno entero. */
+  libreta: () => void;
   nube: () => void;
   instalacion: Instalacion;
   abrir: () => void;
@@ -881,6 +888,18 @@ function Inicio({
           </button>
         </form>
       )}
+
+      <button type="button" className="tarjeta series libreta-entrada" onClick={libreta}>
+        <span className="tarjeta-texto">
+          <span className="etiqueta">Libreta</span>
+          <strong>Hojear y buscar en el cuaderno</strong>
+          <span className="tenue">
+            {plural(campo.salidas.reduce((n, s) => n + s.observaciones, 0), 'observación', 'observaciones')} en{' '}
+            {plural(campo.salidas.length, 'salida', 'salidas')}
+          </span>
+        </span>
+        <Icono n="flecha" />
+      </button>
 
       <button type="button" className="tarjeta series" onClick={series}>
         <span className="tarjeta-texto">
@@ -1522,7 +1541,10 @@ function Detalle({
   abrirModelos,
   verFicha,
   cerrar,
+  acoplada = false,
 }: {
+  /** Abierto desde la libreta: en el ordenador se pinta al lado de la lista, no encima. */
+  acoplada?: boolean;
   o: Observacion;
   /** Las notas de la salida; aquí se enseñan las que cuelgan de esta observación. */
   notas: readonly Nota[];
@@ -1624,7 +1646,7 @@ function Detalle({
   );
 
   return (
-    <Hoja titulo={o.capturadoEn ? `Observación · ${cuando(o.capturadoEn)}` : 'Observación'} cerrar={cerrar} pie={pie} clase="detalle">
+    <Hoja titulo={o.capturadoEn ? `Observación · ${cuando(o.capturadoEn)}` : 'Observación'} cerrar={cerrar} pie={pie} clase={acoplada ? 'detalle acoplada' : 'detalle'}>
       {o.retractada && (
         <Aviso tono="mal">
           Retractada{o.motivoRetractacion ? `: ${o.motivoRetractacion}` : ''}. Sigue en el
@@ -1816,7 +1838,9 @@ type Pantalla =
   | { readonly tipo: 'salida' }
   | { readonly tipo: 'observacion'; readonly inicial: Borrador; readonly modo?: ModoCaptura; readonly volverA?: 'inicio' | 'salida' }
   | { readonly tipo: 'nota' }
-  | { readonly tipo: 'detalle'; readonly o: Observacion }
+  | { readonly tipo: 'libreta' }
+  /** `desde`: el detalle abierto desde la libreta vuelve a ella y se pinta a su lado. */
+  | { readonly tipo: 'detalle'; readonly o: Observacion; readonly desde?: 'libreta' }
   | {
       readonly tipo: 'series';
       readonly semilla?: SemillaSerie;
@@ -1858,6 +1882,22 @@ export function Aplicacion() {
   }, [reciente]);
   const sinc = useEstadoSinc();
   const instalacion = useInstalacion();
+  const [filtros, setFiltros] = useState<Filtros>(leerFiltros);
+  const [hojas, setHojas] = useState<readonly EntradaLibreta[] | null>(null);
+  /** La salida se abrió desde la libreta: «Volver» regresa a ella, con su búsqueda. */
+  const [deLibreta, setDeLibreta] = useState(false);
+  const enLibreta = pantalla.tipo === 'libreta' || (pantalla.tipo === 'detalle' && pantalla.desde === 'libreta');
+  // La libreta se lee al entrar y cada vez que cambia el cuaderno (`campo` es nuevo tras recargar).
+  useEffect(() => {
+    if (!enLibreta) return;
+    let vivo = true;
+    void leerLibreta().then((h) => {
+      if (vivo) setHojas(h);
+    });
+    return () => {
+      vivo = false;
+    };
+  }, [enLibreta, campo]);
 
   const recargar = useCallback(() => {
     // Cada recarga viene de haber apuntado algo o de haber recibido algo: se avisa a la
@@ -2053,6 +2093,67 @@ export function Aplicacion() {
     </p>
   );
 
+  if (pantalla.tipo === 'libreta' || (pantalla.tipo === 'detalle' && pantalla.desde === 'libreta')) {
+    const abierta = pantalla.tipo === 'detalle' ? pantalla.o : null;
+    const aLibreta = () => {
+      setPantalla({ tipo: 'libreta' });
+      recargar();
+    };
+    // El detalle necesita la salida de su observación cargada (sus notas, sus hermanas): se
+    // pide con `viendo` y se pinta cuando llega.
+    const lista = abierta !== null && campo.salida?.id === abierta.salidaId;
+    const o = abierta ? campo.observaciones.find((x) => x.id === abierta.id) ?? abierta : null;
+    return (
+      <>
+        {aviso}
+        <PantallaLibreta
+          entradas={hojas}
+          filtros={filtros}
+          cambiar={(f) => {
+            setFiltros(f);
+            guardarFiltros(f);
+          }}
+          abierta={abierta?.id ?? null}
+          abrir={(obs) => {
+            setViendo(obs.salidaId);
+            setPantalla({ tipo: 'detalle', o: obs, desde: 'libreta' });
+          }}
+          verSalida={(id) => {
+            setViendo(id);
+            setDeLibreta(true);
+            setPantalla({ tipo: 'salida' });
+          }}
+          volver={() => {
+            setViendo(null);
+            setPantalla({ tipo: 'inicio' });
+          }}
+          registrar={() => {
+            setPantalla({ tipo: 'inicio' });
+            capturar(undefined);
+          }}
+          privacidad={configuracionNube() && vinculoNube() ? resumenSinc(sinc) : 'Solo en este aparato'}
+        />
+        {lista && o && campo.salida && pantalla.tipo === 'detalle' && (
+          <Detalle
+            key={o.id}
+            acoplada
+            o={o}
+            observador={campo.cuaderno.observador}
+            hecho={aLibreta}
+            refrescar={recargar}
+            verSerie={(semilla) => setPantalla({ tipo: 'series', semilla, volverA: 'salida' })}
+            salidaId={campo.salida.id}
+            salidas={campo.salidas}
+            notas={campo.notas}
+            abrirModelos={() => setPantalla({ tipo: 'modelos', volverA: 'salida' })}
+            verFicha={(gbifKey, nombre) => setPantalla({ tipo: 'ficha', gbifKey, nombre, volverA: pantalla })}
+            cerrar={() => setPantalla({ tipo: 'libreta' })}
+          />
+        )}
+      </>
+    );
+  }
+
   if (pantalla.tipo === 'inicio' || campo.salida === null || (pantalla.tipo === 'observacion' && pantalla.volverA === 'inicio')) {
     return (
       <>
@@ -2060,6 +2161,7 @@ export function Aplicacion() {
         {captura}
         <Inicio
           registrar={() => capturar(undefined)}
+          libreta={() => setPantalla({ tipo: 'libreta' })}
           avisoBorrador={avisoBorrador}
           campo={campo}
           instalacion={instalacion}
@@ -2085,7 +2187,8 @@ export function Aplicacion() {
   const salida = campo.salida;
   const volver = () => {
     setViendo(null);
-    setPantalla({ tipo: 'inicio' });
+    setPantalla({ tipo: deLibreta ? 'libreta' : 'inicio' });
+    setDeLibreta(false);
     recargar();
   };
   const alGuardar = () => {

@@ -711,6 +711,8 @@ export interface Medio {
 
 export interface Observacion {
   readonly id: string;
+  /** La salida a la que pertenece (`dwc:eventID`). */
+  readonly salidaId: string;
   /** Las tres o ninguna: una observación puede no tener posición. */
   readonly latitud?: number;
   readonly longitud?: number;
@@ -761,7 +763,41 @@ const objeto = (f: Fila, t: string): PropiedadesDinamicas | undefined =>
  * `verSalida` elige qué salida se mira; sin él, la abierta. Mirar una cerrada es leer el
  * cuaderno hacia atrás, que es la mitad de para lo que sirve un cuaderno. */
 export async function estado(verSalida?: string): Promise<EstadoCampo> {
-  const vacio: EstadoCampo = {
+  const { todas: _todas, todasLasNotas: _notas, ...campo } = await leer(verSalida, false);
+  return campo;
+}
+
+/** Una observación en la libreta: con su salida y con el texto de sus notas, que también se busca. */
+export interface EntradaLibreta {
+  readonly o: Observacion;
+  readonly salida: Salida;
+  readonly notas: readonly string[];
+}
+
+/** El cuaderno entero, para hojearlo y buscar en él: todas las observaciones de todas las
+ * salidas, la más reciente primero. Las retractadas van, marcadas: siguen en el cuaderno. */
+export async function libreta(): Promise<EntradaLibreta[]> {
+  const { todas, todasLasNotas, salidas } = await leer(undefined, true);
+  const porId = new Map(salidas.map((s) => [s.id, s]));
+  return todas
+    .flatMap((o) => {
+      const salida = porId.get(o.salidaId);
+      return salida
+        ? [{ o, salida, notas: todasLasNotas.filter((n) => n.ocurrenciaId === o.id).map((n) => n.cuerpo) }]
+        : [];
+    })
+    .sort((a, b) => (b.o.capturadoEn ?? b.salida.fecha).localeCompare(a.o.capturadoEn ?? a.salida.fecha));
+}
+
+interface Leido extends EstadoCampo {
+  readonly todas: readonly Observacion[];
+  readonly todasLasNotas: readonly Nota[];
+}
+
+async function leer(verSalida: string | undefined, conTodas: boolean): Promise<Leido> {
+  const vacio: Leido = {
+    todas: [],
+    todasLasNotas: [],
     cuaderno: null,
     abierta: null,
     salidas: [],
@@ -806,14 +842,26 @@ export async function estado(verSalida?: string): Promise<EstadoCampo> {
 
   const abierta = salidas.find((s) => !s.cerrada) ?? null;
   const salida = (verSalida ? salidas.find((s) => s.id === verSalida) : null) ?? abierta;
-  if (!salida) return { ...vacio, cuaderno, salidas };
+  if (!salida && !conTodas) return { ...vacio, cuaderno, salidas };
 
-  const medios = (await almacen.filas('proy_medio')).filter(
-    (f) => mias(f) && !f['cdc:desadjuntado'],
+  // Por observación, de una pasada: con la libreta entera, filtrar la lista por cada una sería
+  // cuadrático.
+  const agrupar = (filas: readonly Fila[]) => {
+    const mapa = new Map<string, Fila[]>();
+    for (const f of filas) {
+      const clave = String(f['dwc:occurrenceID']);
+      const lista = mapa.get(clave);
+      if (lista) lista.push(f);
+      else mapa.set(clave, [f]);
+    }
+    return mapa;
+  };
+  const mediosPor = agrupar(
+    (await almacen.filas('proy_medio')).filter((f) => mias(f) && !f['cdc:desadjuntado']),
   );
   const mediosDe = (ocurrencia: string, tipo: 'StillImage' | 'Sound') =>
-    medios
-      .filter((f) => f['dwc:occurrenceID'] === ocurrencia && f['dc:type'] === tipo)
+    (mediosPor.get(ocurrencia) ?? [])
+      .filter((f) => f['dc:type'] === tipo)
       .map((f) => String(f['cdc:hashSha256']));
 
   // Una sola pasada por el registro: la hora de cada nota y los actos sobre cada hipótesis. En un
@@ -842,10 +890,9 @@ export async function estado(verSalida?: string): Promise<EstadoCampo> {
     actosDe.set(s.sujeto_id, lista);
   }
 
-  const hipotesis = (await almacen.filas('proy_identificacion')).filter(mias);
+  const hipotesisPor = agrupar((await almacen.filas('proy_identificacion')).filter(mias));
   const identificacionesDe = (ocurrencia: string): Identificacion[] =>
-    hipotesis
-      .filter((f) => f['dwc:occurrenceID'] === ocurrencia)
+    (hipotesisPor.get(ocurrencia) ?? [])
       .map((f) => {
         const actos = actosDe.get(String(f['dwc:identificationID'])) ?? [];
         return {
@@ -874,13 +921,12 @@ export async function estado(verSalida?: string): Promise<EstadoCampo> {
       })
       .sort((a, b) => (a.fecha ?? '').localeCompare(b.fecha ?? ''));
 
-  const observaciones = ocurrencias
-    .filter((f) => f['dwc:eventID'] === salida.id)
-    .map((f) => {
+  const construir = (f: Fila): Observacion => {
       const ocurrenciaId = String(f['dwc:occurrenceID']);
       const identificaciones = identificacionesDe(ocurrenciaId);
       return {
         id: ocurrenciaId,
+        salidaId: String(f['dwc:eventID']),
         latitud: numero(f, 'dwc:decimalLatitude'),
         longitud: numero(f, 'dwc:decimalLongitude'),
         precisionM: numero(f, 'dwc:coordinateUncertaintyInMeters'),
@@ -893,9 +939,7 @@ export async function estado(verSalida?: string): Promise<EstadoCampo> {
         sensibilidad: (texto(f, 'cdc:politicaSensibilidad') ?? 'publico') as Sensibilidad,
         fotos: mediosDe(ocurrenciaId, 'StillImage'),
         sonidos: mediosDe(ocurrenciaId, 'Sound'),
-        medios: medios
-          .filter((f) => f['dwc:occurrenceID'] === ocurrenciaId)
-          .map((f) => ({
+        medios: (mediosPor.get(ocurrenciaId) ?? []).map((f) => ({
             id: String(f['cdc:medioID']),
             hash: String(f['cdc:hashSha256']),
             tipo: f['dc:type'] as 'StillImage' | 'Sound',
@@ -904,12 +948,16 @@ export async function estado(verSalida?: string): Promise<EstadoCampo> {
         identificaciones,
         determinacion: identificaciones.find((i) => i.estado === 'accepted'),
       };
-    })
-    .sort((a, b) => (a.capturadoEn ?? '').localeCompare(b.capturadoEn ?? ''));
+  };
+  const porHora = (a: Observacion, b: Observacion) => (a.capturadoEn ?? '').localeCompare(b.capturadoEn ?? '');
+  const todas = conTodas ? ocurrencias.map(construir).sort(porHora) : [];
+  const observaciones = salida
+    ? conTodas
+      ? todas.filter((o) => o.salidaId === salida.id)
+      : ocurrencias.filter((f) => f['dwc:eventID'] === salida.id).map(construir).sort(porHora)
+    : [];
 
-  const notas: Nota[] = filasNotas
-    .filter((f) => f['dwc:eventID'] === salida.id)
-    .map((f) => {
+  const aNota = (f: Fila): Nota => {
       const notaId = String(f['cdc:notaID']);
       return {
         id: notaId,
@@ -917,10 +965,16 @@ export async function estado(verSalida?: string): Promise<EstadoCampo> {
         ocurrenciaId: texto(f, 'dwc:occurrenceID'),
         escritaEn: horaNota.get(notaId),
       };
-    })
-    .sort((a, b) => (a.escritaEn ?? '').localeCompare(b.escritaEn ?? ''));
+  };
+  const notas: Nota[] = salida
+    ? filasNotas
+        .filter((f) => f['dwc:eventID'] === salida.id)
+        .map(aNota)
+        .sort((a, b) => (a.escritaEn ?? '').localeCompare(b.escritaEn ?? ''))
+    : [];
+  const todasLasNotas = conTodas ? filasNotas.map(aNota) : [];
 
-  return { cuaderno, abierta, salidas, salida, observaciones, notas };
+  return { cuaderno, abierta, salidas, salida, observaciones, notas, todas, todasLasNotas };
 }
 
 // --- Series: lo mismo, otra vez, en otro sitio (§6) -----------------------------------
