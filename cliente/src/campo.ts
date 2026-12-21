@@ -662,6 +662,19 @@ export interface Nota {
 
 export type EstadoIdentificacion = 'unverified' | 'accepted' | 'rejected';
 
+/** Un acto sobre una hipótesis, leído del registro y no de la proyección: proponer, aceptar o
+ * descartar. La proyección solo guarda cómo quedó; quién propuso qué y cuándo está aquí. */
+export interface ActoIdentificacion {
+  readonly acto: 'propuesta' | 'aceptada' | 'rechazada';
+  readonly identificacionId: string;
+  /** `registrado_en` del suceso: cuándo se hizo, no cuándo se dice que se identificó. */
+  readonly cuando: string;
+  /** El aparato que lo escribió. El registro no sabe de personas, sabe de aparatos. */
+  readonly aparato: string;
+  /** El motivo de ese acto: el de proponer o el de descartar, cada uno el suyo. */
+  readonly motivo?: string;
+}
+
 export interface Identificacion {
   readonly id: string;
   /** `dwc:verbatimIdentification`: la etiqueta del modelo o lo que escribió la persona. */
@@ -682,6 +695,11 @@ export interface Identificacion {
   readonly calificador?: string;
   readonly observaciones?: string;
   readonly referencia?: string;
+  /** El motivo con que se propuso. Descartar con otro motivo no lo pisa: sale del suceso. */
+  readonly motivoPropuesta?: string;
+  readonly motivoDescarte?: string;
+  /** Lo que se ha hecho con ella, en orden. */
+  readonly actos: readonly ActoIdentificacion[];
 }
 
 export interface Medio {
@@ -798,11 +816,42 @@ export async function estado(verSalida?: string): Promise<EstadoCampo> {
       .filter((f) => f['dwc:occurrenceID'] === ocurrencia && f['dc:type'] === tipo)
       .map((f) => String(f['cdc:hashSha256']));
 
+  // Una sola pasada por el registro: la hora de cada nota y los actos sobre cada hipótesis. En un
+  // cuaderno personal son miles de filas como mucho; el día que pese, la proyección gana columnas.
+  const horaNota = new Map<string, string>();
+  const actosDe = new Map<string, ActoIdentificacion[]>();
+  const ACTOS: Record<string, ActoIdentificacion['acto']> = {
+    'identificacion.propuesta': 'propuesta',
+    'identificacion.aceptada': 'aceptada',
+    'identificacion.rechazada': 'rechazada',
+  };
+  for (const s of [...(await almacen.todos())].sort((a, b) => a.hlc.localeCompare(b.hlc))) {
+    if (s.cuaderno_id !== id) continue;
+    if (s.tipo === 'nota.escrita') horaNota.set(s.sujeto_id, s.registrado_en);
+    const acto = ACTOS[s.tipo];
+    if (!acto) continue;
+    let motivo: string | undefined;
+    try {
+      const m = (JSON.parse(s.carga) as Record<string, unknown>)['dwc:identificationRemarks'];
+      if (typeof m === 'string' && m) motivo = m;
+    } catch {
+      // Una carga ilegible no llega hasta aquí: el almacén la rechaza al entrar.
+    }
+    const lista = actosDe.get(s.sujeto_id) ?? [];
+    lista.push({ acto, identificacionId: s.sujeto_id, cuando: s.registrado_en, aparato: s.dispositivo_id, motivo });
+    actosDe.set(s.sujeto_id, lista);
+  }
+
   const hipotesis = (await almacen.filas('proy_identificacion')).filter(mias);
   const identificacionesDe = (ocurrencia: string): Identificacion[] =>
     hipotesis
       .filter((f) => f['dwc:occurrenceID'] === ocurrencia)
-      .map((f) => ({
+      .map((f) => {
+        const actos = actosDe.get(String(f['dwc:identificationID'])) ?? [];
+        return {
+        motivoPropuesta: actos.find((a) => a.acto === 'propuesta')?.motivo,
+        motivoDescarte: [...actos].reverse().find((a) => a.acto === 'rechazada')?.motivo,
+        actos,
         id: String(f['dwc:identificationID']),
         literal: String(f['dwc:verbatimIdentification']),
         cientifico: texto(f, 'dwc:scientificName'),
@@ -821,7 +870,8 @@ export async function estado(verSalida?: string): Promise<EstadoCampo> {
         calificador: texto(f, 'dwc:identificationQualifier'),
         observaciones: texto(f, 'dwc:identificationRemarks'),
         referencia: texto(f, 'dwc:identificationReferences'),
-      }))
+        };
+      })
       .sort((a, b) => (a.fecha ?? '').localeCompare(b.fecha ?? ''));
 
   const observaciones = ocurrencias
@@ -857,15 +907,6 @@ export async function estado(verSalida?: string): Promise<EstadoCampo> {
     })
     .sort((a, b) => (a.capturadoEn ?? '').localeCompare(b.capturadoEn ?? ''));
 
-  // La hora de cada nota sale de su suceso. Es una pasada por el registro entero, que en un
-  // cuaderno personal son miles de filas como mucho; el día que pese, la proyección de la nota
-  // gana una columna y esto desaparece.
-  const horaNota = new Map<string, string>();
-  for (const s of await almacen.todos()) {
-    if (s.tipo === 'nota.escrita' && s.cuaderno_id === id) {
-      horaNota.set(s.sujeto_id, s.registrado_en);
-    }
-  }
   const notas: Nota[] = filasNotas
     .filter((f) => f['dwc:eventID'] === salida.id)
     .map((f) => {

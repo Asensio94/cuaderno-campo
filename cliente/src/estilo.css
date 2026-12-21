@@ -1958,3 +1958,349 @@ label.comprobar-copia {
   min-width: 48px;
   padding: 0.5rem 0.25rem;
 }
+
+/* --- Detalle: fotos que se abren, hipótesis con guía y motivo, historial ------------------- */
+/* Dos columnas que se rellenan solas: fotos verticales y apaisadas mezcladas no dejan huecos,
+   y cada una conserva su proporción. */
+.fotos.grandes {
+  display: block;
+  column-count: 2;
+  column-gap: 0.5rem;
+  margin-bottom: 0.4rem;
+}
+.fotos.grandes > .foto-grande {
+  break-inside: avoid;
+  margin-bottom: 0.5rem;
+}
+.fotos.grandes > .foto-grande:only-child {
+  column-span: all;
+}
+.apunte {
+  font-size: 0.85rem;
+}
+.birdnet .campo > p + .secundario {
+  margin-top: 0.5rem;
+}
+.abrir-foto {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radio);
+  background: var(--realce);
+  cursor: zoom-in;
+  overflow: hidden;
+}
+.abrir-foto .foto.grande {
+  display: block;
+  border-radius: 0;
+  max-height: none;
+}
+.fotos-ayuda {
+  margin: 0 0 0.8rem;
+}
+.hoja .secundario.compacto {
+  min-height: 44px;
+}
+.hipotesis-fila {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.5rem;
+  padding: 0.75rem 0.85rem;
+  background: var(--lienzo);
+  border-style: dashed;
+}
+.hipotesis-fila.accepted {
+  border-style: solid;
+  border-width: 2px;
+}
+.hipotesis-fila.rejected {
+  opacity: 1;
+  background: transparent;
+}
+.hipotesis-fila.rejected .hipotesis-nombre strong,
+.hipotesis-fila.rejected .hipotesis-guia,
+.hipotesis-fila.rejected .hipotesis-motivo {
+  color: var(--tenue);
+}
+.hipotesis-nombre {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.6rem;
+  font-family: var(--serif);
+  font-size: 1.1rem;
+}
+.hipotesis-nombre .etiqueta {
+  font-family: var(--sans);
+}
+.hipotesis-guia {
+  font-size: 0.92rem;
+}
+.hipotesis-guia::before {
+  content: 'Guía: ';
+  color: var(--tenue);
+}
+.hipotesis-motivo {
+  font-family: var(--serif);
+  font-size: 0.98rem;
+}
+.hipotesis-actos {
+  justify-content: flex-end;
+  margin: 0;
+}
+.hipotesis-descarte label,
+.hipotesis-nueva label {
+  display: block;
+  margin-bottom: 0.7rem;
+}
+.hipotesis-descarte .botones {
+  justify-content: flex-end;
+  margin: 0;
+}
+.hipotesis-nueva {
+  padding: 0.85rem;
+  border: 1px solid var(--linea);
+  border-radius: var(--radio);
+  background: var(--lienzo);
+}
+.hipotesis-nueva .buscador {
+  margin-bottom: 0.7rem;
+}
+.hipotesis-nueva .botones {
+  flex-wrap: wrap;
+  margin: 0;
+}
+.hipotesis ul {
+  margin-bottom: 0.7rem;
+}
+.historial-plegable {
+  margin-top: 0.9rem;
+}
+.historial {
+  list-style: none;
+  margin: 0;
+  padding: 0 0.9rem 0.6rem;
+}
+.historial li {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  padding: 0.55rem 0 0.55rem 0.9rem;
+  border-left: 2px solid var(--linea);
+}
+.historial li + li {
+  margin-top: 0;
+}
+.corregir-donde {
+  margin-bottom: 1.25rem;
+}
+button.corregir-donde {
+  width: 100%;
+}
+.corregir-donde label {
+  display: block;
+  margin-bottom: 0.8rem;
+}
+.corregir-donde select {
+  width: 100%;
+  min-height: var(--toque);
+  font: inherit;
+  padding: 0 0.6rem;
+  border: 1px solid var(--linea);
+  border-radius: var(--radio);
+  background: var(--lienzo);
+  color: var(--tinta);
+}
+.tres {
+  display: grid;
+  grid-template-columns: 1fr 1fr 0.8fr;
+  gap: 0.5rem;
+}
+.tres label {
+  margin: 0;
+  min-width: 0;
+}
+.tres label > span:first-child {
+  font-weight: 500;
+  font-size: 0.8rem;
+  margin-bottom: 0.2rem;
+}
+.tres input {
+  width: 100%;
+  min-width: 0;
+}
+.corregir-donde .campo small {
+  display: block;
+  margin: 0.4rem 0 0.6rem;
+}
+.poner-lugar {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 48px;
+  margin: 0 0 0.4rem;
+}
+.poner-lugar-hoja {
+  margin-bottom: 1rem;
+}
+.poner-lugar-hoja label {
+  display: block;
+  margin-bottom: 0.8rem;
+}
+
+/* En el ordenador el detalle se abre a dos columnas: lo que se mira a un lado y lo que se
+   escribe al otro, para no subir y bajar entre la foto y la hipótesis. */
+@media (min-width: 900px) {
+  .hoja.detalle .hoja-cuerpo {
+    max-width: 76rem;
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    column-gap: 2.5rem;
+    align-items: start;
+    padding: 1.5rem 2rem;
+  }
+  .hoja.detalle .hoja-cuerpo > .aviso {
+    grid-column: 1 / -1;
+  }
+  .hoja.detalle .hoja-pie {
+    max-width: 76rem;
+    padding-left: 2rem;
+    padding-right: 2rem;
+  }
+  .hoja.detalle .hoja-pie .botones {
+    justify-content: flex-end;
+  }
+  .hoja.detalle .hoja-pie .primario {
+    width: auto;
+  }
+}
+
+/* --- Visor de fotos ---------------------------------------------------------------------- */
+.visor {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  background: var(--papel);
+  color: var(--tinta);
+}
+.visor-cabecera {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: calc(0.4rem + env(safe-area-inset-top)) 0.5rem 0.4rem 1rem;
+  border-bottom: 1px solid var(--linea);
+}
+.visor-cabecera h2 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 1.05rem;
+}
+.visor-paneles {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 1px;
+  background: var(--linea);
+}
+.visor-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--papel);
+}
+.visor.comparando .visor-panel.activo {
+  box-shadow: inset 0 3px 0 var(--verde);
+}
+.visor-marco {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: #101613;
+  touch-action: pinch-zoom;
+  cursor: zoom-in;
+}
+.visor-marco.ampliada {
+  cursor: grab;
+  touch-action: none;
+}
+.visor-marco img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  user-select: none;
+  will-change: transform;
+}
+.visor-marco p {
+  color: #e9efe8;
+}
+.visor-controles {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.4rem;
+  padding: 0.3rem 0.6rem;
+}
+.visor-cual {
+  flex: 1;
+  min-width: 5rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+.visor .secundario.compacto {
+  min-height: 44px;
+}
+.visor-tira {
+  display: flex;
+  gap: 0.4rem;
+  padding: 0 0.6rem 0.5rem;
+  overflow-x: auto;
+}
+.visor-tira button {
+  flex: 0 0 auto;
+  width: 56px;
+  height: 56px;
+  min-height: 0;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--realce);
+}
+.visor-tira button.elegida {
+  border-color: var(--verde);
+}
+.visor-tira img,
+.visor-tira span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.visor-ayuda {
+  display: none;
+  margin: 0;
+  padding: 0.3rem 1rem calc(0.4rem + env(safe-area-inset-bottom));
+  font-size: 0.85rem;
+  border-top: 1px solid var(--linea);
+}
+@media (min-width: 700px) {
+  .visor.comparando .visor-paneles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .visor-ayuda {
+    display: block;
+  }
+}

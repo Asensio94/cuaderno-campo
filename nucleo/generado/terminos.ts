@@ -849,8 +849,8 @@ export const REGISTRO: Registro = {
           "derivado": false
         },
         {
-          "termino": "dwc:identificationRemarks",
-          "columna": "identification_remarks",
+          "termino": "dwc:identificationReferences",
+          "columna": "identification_references",
           "tipo": "texto",
           "clave": false,
           "requerido": false,
@@ -858,8 +858,8 @@ export const REGISTRO: Registro = {
           "derivado": false
         },
         {
-          "termino": "dwc:identificationReferences",
-          "columna": "identification_references",
+          "termino": "dwc:identificationRemarks",
+          "columna": "identification_remarks",
           "tipo": "texto",
           "clave": false,
           "requerido": false,
@@ -1556,10 +1556,10 @@ export interface FilaIdentification {
   identification_verification_status: string;
   /** dwc:identificationQualifier — cf., aff. */
   identification_qualifier?: string | null;
-  /** dwc:identificationRemarks */
-  identification_remarks?: string | null;
   /** dwc:identificationReferences — la guía o la clave que se consultó, con su página */
   identification_references?: string | null;
+  /** dwc:identificationRemarks */
+  identification_remarks?: string | null;
 }
 
 export interface FilaMultimedia {

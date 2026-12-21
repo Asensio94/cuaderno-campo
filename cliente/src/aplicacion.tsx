@@ -22,6 +22,10 @@ import {
   revisarNota,
   asegurarPersistencia,
   cerrarSalida,
+  enmendarSalida,
+  fijarPosicion,
+  isoLocal,
+  recolocarOcurrencia,
   declararCuaderno,
   dispositivoId,
   enmendarOcurrencia,
@@ -41,6 +45,7 @@ import type {
   Nota,
   Observacion,
   PropiedadesDinamicas,
+  Salida,
   Sensibilidad,
 } from './campo.ts';
 import { FormularioCaracteres, ResumenCaracteres, gruposApuntados } from './caracteres.tsx';
@@ -58,6 +63,7 @@ import {
   Contador,
   ContextoPublico,
   Curvas,
+  cuando,
   ETIQUETA,
   Gps,
   Hoja,
@@ -74,7 +80,7 @@ import {
 import type { Eleccion } from './piezas.tsx';
 import { PanelBirdnet } from './birdnet/panel.tsx';
 import { PantallaNube, resumenSinc, useEstadoSinc } from './pantalla-nube.tsx';
-import { alRecibir, arrancar as arrancarSinc, avisarDeCambio, medioVisible, traerOriginal } from './sinc/servicio.ts';
+import { alRecibir, arrancar as arrancarSinc, avisarDeCambio, traerOriginal } from './sinc/servicio.ts';
 import { configuracion as configuracionNube, vinculo as vinculoNube } from './sinc/sesion.ts';
 import * as mudanza from './mudanza.ts';
 import { describir as describirComprobacion } from './mudanza-logica.ts';
@@ -86,28 +92,8 @@ import { PantallaModelos } from './pantalla-modelos.tsx';
 import { PantallaSeries } from './pantalla-series.tsx';
 import type { SemillaSerie } from './pantalla-series.tsx';
 import { asegurarTaxones, versionArbol } from './taxones.ts';
+import { Visor, useMedio } from './visor.tsx';
 
-
-/** Una URL de objeto para un medio, revocada al desmontar o al cambiar de hash. Lo mejor que
- * haya en el aparato: el fichero propio, el original bajado de la nube o su miniatura
- * (sinc/servicio.ts). `origen` dice cuál, para ofrecer traer el original. */
-function useMedio(hash: string, version = 0): { url: string | null; origen: 'local' | 'nube' | 'mini' | null } {
-  const [medio, setMedio] = useState<{ url: string | null; origen: 'local' | 'nube' | 'mini' | null }>({ url: null, origen: null });
-  useEffect(() => {
-    let vivo = true;
-    let actual: string | null = null;
-    void medioVisible(hash).then((m) => {
-      if (!vivo) return;
-      actual = m ? URL.createObjectURL(m.fichero) : null;
-      setMedio({ url: actual, origen: m?.origen ?? null });
-    });
-    return () => {
-      vivo = false;
-      if (actual) URL.revokeObjectURL(actual);
-    };
-  }, [hash, version]);
-  return medio;
-}
 
 function useUrlMedio(hash: string): string | null {
   return useMedio(hash).url;
@@ -119,18 +105,27 @@ function Miniatura({ hash, grande = false }: { hash: string; grande?: boolean })
   return url ? <img className={clase} src={url} alt="" /> : <span className={`${clase} vacia`} />;
 }
 
-/** La foto en el detalle. En el ordenador lo que hay al principio es la miniatura: el original
- * se trae al pedirlo, que es cuando se va a mirar con la guía al lado. */
-function FotoGrande({ hash }: { hash: string }) {
+/** La foto en el detalle: se abre en el visor, donde se amplía y se compara con otra. En el
+ * ordenador lo que hay al principio es la miniatura: el original se trae al pedirlo. */
+function FotoGrande({ hash, numero, total, abrir }: { hash: string; numero: number; total: number; abrir: () => void }) {
   const [version, setVersion] = useState(0);
   const [trayendo, setTrayendo] = useState(false);
   const { url, origen } = useMedio(hash, version);
   return (
     <figure className="foto-grande">
       {url ? (
-        <a href={url} target="_blank" rel="noopener noreferrer">
-          <img className="foto grande" src={url} alt="Foto de la observación" />
-        </a>
+        <button
+          type="button"
+          className="abrir-foto"
+          // El foco en la foto antes de abrir: al cerrar el visor se vuelve aquí, también en los
+          // navegadores que no enfocan un botón al tocarlo.
+          onClick={(e) => {
+            e.currentTarget.focus();
+            abrir();
+          }}
+          aria-label={`Ampliar la foto ${numero} de ${total}`}>
+          <img className="foto grande" src={url} alt="" />
+        </button>
       ) : (
         <span className="foto grande vacia" />
       )}
@@ -168,8 +163,10 @@ function Sonido({ hash }: { hash: string }) {
   );
 }
 
-/** Las hipótesis de una observación, de modelos y de personas, con aceptar y rechazar; y la
- * entrada de una determinación nueva. La confianza del modelo se muestra tal cual (ADR §1.6). */
+/** Las hipótesis de una observación, de modelos y de personas: proponer con la guía y el motivo,
+ * aceptar, descartar diciendo por qué, y el historial de quién hizo qué y cuándo. Nada se borra:
+ * rectificar es descartar una y proponer otra. La confianza del modelo se muestra tal cual
+ * (ADR §1.6), y una hipótesis no pasa a determinación si nadie la acepta. */
 function Hipotesis({
   o,
   observador,
@@ -181,6 +178,9 @@ function Hipotesis({
 }) {
   const [nueva, setNueva] = useState(false);
   const [eleccion, setEleccion] = useState<Eleccion | null>(null);
+  const [referencia, setReferencia] = useState('');
+  const [motivo, setMotivo] = useState('');
+  const [descartando, setDescartando] = useState<{ id: string; motivo: string } | null>(null);
   const [ocupado, setOcupado] = useState(false);
 
   const correr = (p: Promise<unknown>) => {
@@ -190,17 +190,19 @@ function Hipotesis({
         setOcupado(false);
         setNueva(false);
         setEleccion(null);
+        setReferencia('');
+        setMotivo('');
+        setDescartando(null);
         hecho();
       },
       () => setOcupado(false),
     );
   };
 
-  // Determinar es elegir del árbol; escribir un texto libre es proponer. Un literal sin taxón
-  // aceptado sería una determinación que no se puede exportar como tal (restricción 3): entra
-  // como hipótesis y se acepta con el botón de aceptar, que es un acto aparte y visible.
+  // Determinar es elegir del árbol y aceptar; escribir un nombre libre es proponer. Un literal sin
+  // taxón aceptado sería una determinación que no se puede exportar como tal (restricción 3).
   const conTaxon = eleccion?.taxon !== undefined;
-  const determinar = () => {
+  const proponer = (aceptar: boolean) => {
     if (!eleccion) return;
     correr(
       proponerIdentificacion(observador, {
@@ -208,95 +210,193 @@ function Hipotesis({
         nombre: eleccion.nombre,
         taxon: eleccion.taxon,
         versionArbol: eleccion.taxon ? versionArbol() : undefined,
-        aceptar: conTaxon,
+        referencia: referencia.trim() || undefined,
+        observaciones: motivo.trim() || undefined,
+        aceptar,
       }),
     );
   };
 
   const quien = (i: Identificacion) =>
     i.modeloVersion ? `${i.por} ${i.modeloVersion} · ${porcentaje(i.confianza)}` : i.por;
+  const nombreDe = (i: Identificacion) => i.cientifico ?? i.literal;
+  const vivas = o.identificaciones.filter((i) => i.estado !== 'rejected');
+  const actos = o.identificaciones
+    .flatMap((i) => i.actos.map((a) => ({ a, i })))
+    .sort((x, y) => x.a.cuando.localeCompare(y.a.cuando));
 
   return (
     <section className="hipotesis">
       <div className="campo">
         <span>Identificación</span>
-        {o.identificaciones.length === 0 && !nueva && (
-          <p className="tenue">Sin determinar. Sale como «unidentified» en la exportación.</p>
+        {!o.determinacion && (
+          <p className="tenue">
+            {vivas.length === 0
+              ? 'Sin identificar. Puede quedarse así: en la exportación sale como «unidentified».'
+              : 'Sin determinar todavía: una hipótesis no cuenta como determinación hasta que alguien la acepta.'}
+          </p>
         )}
         {o.identificaciones.length > 0 && (
           <ul>
-            {o.identificaciones.map((i) => (
-              <li key={i.id} className={`hipotesis-fila ${i.estado}`}>
-                <span className="hipotesis-texto">
-                  <strong>
-                    {i.calificador && `${i.calificador} `}
-                    <i>{i.cientifico ?? i.literal}</i>
-                  </strong>
-                  {i.cientifico && i.literal !== i.cientifico && (
-                    <span className="tenue">{i.literal}</span>
-                  )}
-                  <span className="tenue menudo">{quien(i)}</span>
-                </span>
-                {i.estado === 'rejected' ? (
-                  <span className="etiqueta mal">Rechazada</span>
-                ) : (
-                  <span className="botones compactos">
-                    {i.estado === 'accepted' && <span className="etiqueta bien">Aceptada</span>}
-                    <button
-                      type="button"
-                      className="icono"
-                      disabled={ocupado || o.retractada}
-                      onClick={() => correr(rechazarIdentificacion(i.id))}
-                      aria-label="Rechazar"
-                    >
-                      <Icono n="cerrar" tam={18} />
-                    </button>
-                    {i.estado !== 'accepted' && (
-                      <button
-                        type="button"
-                        className="icono"
-                        disabled={ocupado || o.retractada}
-                        onClick={() => correr(aceptarIdentificacion(i.id))}
-                        aria-label="Aceptar"
-                      >
-                        <Icono n="ok" tam={18} />
-                      </button>
+            {o.identificaciones.map((i) => {
+              const propuesta = i.motivoPropuesta ?? (i.estado === 'rejected' ? undefined : i.observaciones);
+              const descarte = [...i.actos].reverse().find((a) => a.acto === 'rechazada');
+              return (
+                <li key={i.id} className={`hipotesis-fila ${i.estado}`}>
+                  <div className="hipotesis-texto">
+                    <span className="hipotesis-nombre">
+                      <strong>
+                        {i.calificador && `${i.calificador} `}
+                        <i>{nombreDe(i)}</i>
+                      </strong>
+                      {i.estado === 'accepted' && <span className="etiqueta bien">Determinación</span>}
+                      {i.estado === 'unverified' && <span className="etiqueta">Sin aceptar</span>}
+                      {i.estado === 'rejected' && <span className="etiqueta mal">Descartada</span>}
+                    </span>
+                    {i.cientifico && i.literal !== i.cientifico && <span className="tenue">{i.literal}</span>}
+                    <span className="tenue apunte">
+                      {quien(i)}
+                      {i.fecha ? ` · ${cuando(i.fecha)}` : ''}
+                    </span>
+                    {i.referencia && <span className="hipotesis-guia">{i.referencia}</span>}
+                    {propuesta && <span className="hipotesis-motivo">«{propuesta}»</span>}
+                    {i.estado === 'rejected' && (
+                      <span className="tenue apunte">
+                        Descartada{descarte ? ` el ${cuando(descarte.cuando)}` : ''}
+                        {i.motivoDescarte ? `: «${i.motivoDescarte}»` : ''}
+                      </span>
                     )}
-                  </span>
-                )}
-              </li>
-            ))}
+                  </div>
+                  {i.estado !== 'rejected' &&
+                    !o.retractada &&
+                    (descartando?.id === i.id ? (
+                      <div className="hipotesis-descarte">
+                        <label>
+                          <span>Por qué se descarta</span>
+                          <input
+                            value={descartando.motivo}
+                            onChange={(e) => setDescartando({ id: i.id, motivo: e.target.value })}
+                            placeholder="Por qué se descarta (opcional)"
+                            autoFocus
+                          />
+                        </label>
+                        <div className="botones">
+                          <button type="button" className="secundario compacto" onClick={() => setDescartando(null)}>
+                            Volver
+                          </button>
+                          <button
+                            type="button"
+                            className="secundario compacto"
+                            disabled={ocupado}
+                            onClick={() => correr(rechazarIdentificacion(i.id, descartando.motivo.trim() || undefined))}
+                          >
+                            Descartar hipótesis
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="botones hipotesis-actos">
+                        <button
+                          type="button"
+                          className="secundario compacto"
+                          disabled={ocupado}
+                          onClick={() => setDescartando({ id: i.id, motivo: '' })}
+                        >
+                          Descartar
+                        </button>
+                        {i.estado !== 'accepted' && (
+                          <button
+                            type="button"
+                            className="secundario compacto"
+                            disabled={ocupado}
+                            onClick={() => correr(aceptarIdentificacion(i.id))}
+                          >
+                            <Icono n="ok" tam={18} />
+                            Aceptar
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                </li>
+              );
+            })}
           </ul>
         )}
         {nueva ? (
-          <>
+          <div className="hipotesis-nueva">
             <BuscadorTaxon valor={eleccion} cambiar={setEleccion} autoFocus />
+            <label>
+              <span>Guía y página</span>
+              <input
+                value={referencia}
+                onChange={(e) => setReferencia(e.target.value)}
+                placeholder="Guía de campo, clave o lámina, con su página"
+              />
+            </label>
+            <label>
+              <span>Por qué</span>
+              <textarea
+                rows={2}
+                value={motivo}
+                onChange={(e) => setMotivo(e.target.value)}
+                placeholder="Qué caracteres lo apoyan, y cuáles no encajan"
+              />
+            </label>
             <div className="botones">
               <button type="button" className="secundario" onClick={() => setNueva(false)}>
                 Volver
               </button>
               <button
                 type="button"
-                className="primario"
+                className={conTaxon ? 'secundario' : 'primario'}
                 disabled={!eleccion || ocupado}
-                onClick={determinar}
+                onClick={() => proponer(false)}
               >
-                <Icono n="etiqueta" tam={18} />
-                {conTaxon ? 'Determinar' : 'Proponer'}
+                Guardar como hipótesis
               </button>
+              {conTaxon && (
+                <button type="button" className="primario" disabled={ocupado} onClick={() => proponer(true)}>
+                  <Icono n="etiqueta" tam={18} />
+                  Determinar
+                </button>
+              )}
             </div>
-          </>
+          </div>
         ) : (
           !o.retractada && (
-            <button
-              type="button"
-              className="secundario compacto"
-              onClick={() => setNueva(true)}
-            >
+            <button type="button" className="secundario" onClick={() => setNueva(true)}>
               <Icono n="etiqueta" tam={18} />
-              {o.determinacion ? 'Otra determinación' : 'Determinar'}
+              Añadir hipótesis
             </button>
           )
+        )}
+        {actos.length > 0 && (
+          <details className="plegable historial-plegable">
+            <summary>
+              Historial <small>{plural(actos.length, 'acto', 'actos')}</small>
+            </summary>
+            <ol className="historial">
+              {actos.map(({ a, i }, k) => (
+                <li key={`${a.identificacionId}-${a.acto}-${k}`}>
+                  <span className="tenue apunte">{cuando(a.cuando)}</span>
+                  <span>
+                    {a.acto === 'propuesta' ? (
+                      <>
+                        {quien(i)} propuso <i>{nombreDe(i)}</i>.
+                      </>
+                    ) : (
+                      <>
+                        Se {a.acto === 'aceptada' ? 'aceptó' : 'descartó'} <i>{nombreDe(i)}</i> desde el aparato{' '}
+                        <code>{a.aparato}</code>.
+                      </>
+                    )}
+                    {a.acto === 'propuesta' && i.referencia ? ` ${i.referencia}.` : ''}
+                    {a.motivo ? ` «${a.motivo}»` : ''}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </details>
         )}
       </div>
     </section>
@@ -1007,6 +1107,7 @@ function PantallaSalida({
   guardado: React.ReactNode;
 }) {
   const [cerrando, setCerrando] = useState(false);
+  const [lugar, setLugar] = useState<string | null>(null);
   const salida = campo.salida;
   if (!salida) return null;
   const abierta = !salida.cerrada;
@@ -1030,6 +1131,36 @@ function PantallaSalida({
         </button>
       </header>
       <AvisoSoloLectura />
+      {lugar === null ? (
+        <button type="button" className="enlace poner-lugar" onClick={() => setLugar(salida.localidad ?? '')}>
+          <Icono n="lapiz" tam={16} />
+          {salida.localidad ? 'Cambiar el lugar' : 'Poner lugar a esta salida'}
+        </button>
+      ) : (
+        <form
+          className="confirmar poner-lugar-hoja"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void enmendarSalida(salida.id, { localidad: lugar.trim() }).then(() => {
+              setLugar(null);
+              recargar();
+            });
+          }}
+        >
+          <label>
+            <span>Dónde fue</span>
+            <input value={lugar} onChange={(e) => setLugar(e.target.value)} placeholder="Hayedo de la Zamina, Vega de Pas…" autoFocus />
+          </label>
+          <div className="botones">
+            <button type="button" className="secundario" onClick={() => setLugar(null)}>
+              Volver
+            </button>
+            <button type="submit" className="primario" disabled={lugar.trim() === (salida.localidad ?? '')}>
+              Guardar lugar
+            </button>
+          </div>
+        </form>
+      )}
       {abierta && <Gps gps={gps} />}
       {guardado}
       {avisoBorrador}
@@ -1229,6 +1360,156 @@ function NotasDeObservacion({ o, notas, salidaId, hecho }: { o: Observacion; not
   );
 }
 
+const aLocal = (iso?: string): string => {
+  const d = iso ? new Date(iso) : new Date();
+  if (Number.isNaN(d.getTime())) return '';
+  const dd = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${dd(d.getMonth() + 1)}-${dd(d.getDate())}T${dd(d.getHours())}:${dd(d.getMinutes())}`;
+};
+const decimal = (s: string): number => Number(s.trim().replace(',', '.'));
+
+/** Corregir cuándo se vio, en qué salida va y dónde: lo que el móvil no supo o apuntó mal. La
+ * posición va entera —latitud, longitud y la incertidumbre que tú declaras— o no va: el cuaderno
+ * no se inventa unos metros. Cada cambio es otro suceso; lo anterior sigue en el registro. */
+function CorregirCuandoDonde({
+  o,
+  salidaId,
+  salidas,
+  hecho,
+  movida,
+}: {
+  o: Observacion;
+  salidaId: string;
+  salidas: readonly Salida[];
+  hecho: () => void;
+  movida: () => void;
+}) {
+  const [abierto, setAbierto] = useState(false);
+  const [momento, setMomento] = useState('');
+  const [salida, setSalida] = useState(salidaId);
+  const [lat, setLat] = useState('');
+  const [lon, setLon] = useState('');
+  const [prec, setPrec] = useState('');
+  const [fallo, setFallo] = useState('');
+  const [ocupado, setOcupado] = useState(false);
+
+  const abrir = () => {
+    setMomento(aLocal(o.capturadoEn));
+    setSalida(salidaId);
+    setLat(o.latitud !== undefined ? String(o.latitud).replace('.', ',') : '');
+    setLon(o.longitud !== undefined ? String(o.longitud).replace('.', ',') : '');
+    setPrec(o.precisionM !== undefined ? String(Math.round(o.precisionM)) : '');
+    setFallo('');
+    setAbierto(true);
+  };
+
+  const guardar = async () => {
+    const puestos = [lat, lon, prec].filter((x) => x.trim() !== '').length;
+    let posicion: { latitud: number; longitud: number; precisionM: number } | null | undefined;
+    if (puestos === 0) posicion = o.latitud !== undefined ? null : undefined;
+    else if (puestos < 3) return setFallo('La posición va entera: latitud, longitud y los metros de incertidumbre. O ninguna de las tres.');
+    else {
+      const p = { latitud: decimal(lat), longitud: decimal(lon), precisionM: decimal(prec) };
+      if (!(Math.abs(p.latitud) <= 90)) return setFallo('La latitud va entre −90 y 90, en grados decimales.');
+      if (!(Math.abs(p.longitud) <= 180)) return setFallo('La longitud va entre −180 y 180, en grados decimales.');
+      if (!(p.precisionM > 0)) return setFallo('La incertidumbre son metros, más de cero: cuánto puede haberse ido el punto.');
+      const igual = p.latitud === o.latitud && p.longitud === o.longitud && p.precisionM === Math.round(o.precisionM ?? -1);
+      posicion = igual ? undefined : p;
+    }
+    const cambioMomento = momento !== '' && momento !== aLocal(o.capturadoEn);
+    const cambioSalida = salida !== salidaId;
+    setOcupado(true);
+    try {
+      if (posicion !== undefined) await fijarPosicion(o.id, posicion);
+      if (cambioMomento || cambioSalida) {
+        await recolocarOcurrencia(o.id, {
+          ...(cambioMomento ? { capturadoEn: isoLocal(new Date(momento)) } : {}),
+          ...(cambioSalida ? { salidaId: salida } : {}),
+        });
+      }
+      setAbierto(false);
+      if (cambioSalida) movida();
+      else hecho();
+    } catch (e) {
+      setFallo(`No se ha podido guardar: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setOcupado(false);
+    }
+  };
+
+  if (!abierto) {
+    return (
+      <button type="button" className="secundario corregir-donde" onClick={abrir}>
+        <Icono n="lapiz" tam={18} />
+        Corregir cuándo y dónde
+      </button>
+    );
+  }
+  return (
+    <div className="confirmar corregir-donde">
+      <label>
+        <span>Cuándo se vio</span>
+        <input type="datetime-local" value={momento} onChange={(e) => setMomento(e.target.value)} />
+      </label>
+      {salidas.length > 1 && (
+        <label>
+          <span>En qué salida va</span>
+          <select value={salida} onChange={(e) => setSalida(e.target.value)}>
+            {salidas.map((s) => (
+              <option key={s.id} value={s.id}>
+                {dia(s.fecha, true)} · {s.localidad || 'Salida sin lugar'}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <div className="campo">
+        <span>Posición</span>
+        <div className="tres">
+          <label>
+            <span>Latitud</span>
+            <input inputMode="decimal" value={lat} onChange={(e) => setLat(e.target.value)} placeholder="43,1552" />
+          </label>
+          <label>
+            <span>Longitud</span>
+            <input inputMode="decimal" value={lon} onChange={(e) => setLon(e.target.value)} placeholder="-3,7841" />
+          </label>
+          <label>
+            <span>± metros</span>
+            <input inputMode="numeric" value={prec} onChange={(e) => setPrec(e.target.value)} placeholder="150" aria-label="Incertidumbre en metros" />
+          </label>
+        </div>
+        <small>
+          Grados decimales, como los da un mapa. Los metros son cuánto puede haberse ido el punto: a ojo sobre
+          un mapa, 100 o más.
+        </small>
+        {(lat || lon || prec) && (
+          <button
+            type="button"
+            className="secundario compacto"
+            onClick={() => {
+              setLat('');
+              setLon('');
+              setPrec('');
+            }}
+          >
+            Quitar la posición
+          </button>
+        )}
+      </div>
+      {fallo && <Aviso tono="mal">{fallo}</Aviso>}
+      <div className="botones">
+        <button type="button" className="secundario" onClick={() => setAbierto(false)}>
+          Volver
+        </button>
+        <button type="button" className="primario" disabled={ocupado} onClick={() => void guardar()}>
+          Guardar cuándo y dónde
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function Detalle({
   o,
   observador,
@@ -1236,6 +1517,7 @@ function Detalle({
   refrescar,
   verSerie,
   salidaId,
+  salidas,
   notas,
   abrirModelos,
   verFicha,
@@ -1255,6 +1537,8 @@ function Detalle({
   verSerie: (s: SemillaSerie) => void;
   /** La salida a la que pertenece: `dwc:eventID` de las señales que deje BirdNET. */
   salidaId: string;
+  /** Para pasar la observación a otra salida. */
+  salidas: readonly Salida[];
   abrirModelos: () => void;
   /** La ficha de un taxón que nombra la observación: la determinación o una hipótesis. */
   verFicha: (gbifKey: number, nombre: string) => void;
@@ -1267,6 +1551,7 @@ function Detalle({
   const [retractando, setRetractando] = useState(false);
   const [motivo, setMotivo] = useState('');
   const [guardando, setGuardando] = useState(false);
+  const [viendo, setViendo] = useState<number | null>(null);
 
   const determinada = o.determinacion?.gbifKey;
   const cambioTexto = comentario.trim() !== (o.comentario ?? '');
@@ -1339,7 +1624,7 @@ function Detalle({
   );
 
   return (
-    <Hoja titulo={hora(o.capturadoEn) || 'Observación'} cerrar={cerrar} pie={pie}>
+    <Hoja titulo={o.capturadoEn ? `Observación · ${cuando(o.capturadoEn)}` : 'Observación'} cerrar={cerrar} pie={pie} clase="detalle">
       {o.retractada && (
         <Aviso tono="mal">
           Retractada{o.motivoRetractacion ? `: ${o.motivoRetractacion}` : ''}. Sigue en el
@@ -1347,12 +1632,21 @@ function Detalle({
         </Aviso>
       )}
 
+      <div className="detalle-medios">
       {o.fotos.length > 0 && (
         <div className="fotos grandes">
-          {o.fotos.map((h) => (
-            <FotoGrande key={h} hash={h} />
+          {o.fotos.map((h, k) => (
+            <FotoGrande key={h} hash={h} numero={k + 1} total={o.fotos.length} abrir={() => setViendo(k)} />
           ))}
         </div>
+      )}
+      {o.fotos.length > 0 && (
+        <p className="ayuda fotos-ayuda">
+          Toca una foto para ampliarla{o.fotos.length > 1 ? ' o compararla con otra' : ''}.
+        </p>
+      )}
+      {viendo !== null && o.fotos.length > 0 && (
+        <Visor fotos={o.fotos} inicial={Math.min(viendo, o.fotos.length - 1)} cerrar={() => setViendo(null)} />
       )}
       {!o.retractada && (
         <label className="secundario compacto otra-foto">
@@ -1381,6 +1675,9 @@ function Detalle({
 
       <PanelBirdnet o={o} salidaId={salidaId} hecho={refrescar} abrirModelos={abrirModelos} />
       <PanelImagen o={o} salidaId={salidaId} hecho={refrescar} abrirModelos={abrirModelos} />
+      </div>
+
+      <div className="detalle-ficha">
 
       <div className="datos">
         <div>
@@ -1400,6 +1697,10 @@ function Detalle({
           </div>
         )}
       </div>
+
+      {!o.retractada && (
+        <CorregirCuandoDonde o={o} salidaId={salidaId} salidas={salidas} hecho={refrescar} movida={hecho} />
+      )}
 
       <ResumenCaracteres valor={o.caracteres} />
 
@@ -1461,6 +1762,7 @@ function Detalle({
         Corregir no borra nada: se añade un suceso con el cambio y el original queda en el
         registro.
       </p>
+      </div>
     </Hoja>
   );
 }
@@ -1823,6 +2125,7 @@ export function Aplicacion() {
           refrescar={recargar}
           verSerie={(semilla) => setPantalla({ tipo: 'series', semilla, volverA: 'salida' })}
           salidaId={campo.salida.id}
+          salidas={campo.salidas}
           notas={campo.notas}
           abrirModelos={() => setPantalla({ tipo: 'modelos', volverA: 'salida' })}
           verFicha={(gbifKey, nombre) =>

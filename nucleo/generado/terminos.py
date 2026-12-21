@@ -211,10 +211,10 @@ class FilaIdentification(TypedDict):
     # dwc:identificationVerificationStatus
     identification_qualifier: NotRequired[str | None]
     # dwc:identificationQualifier: cf., aff.
-    identification_remarks: NotRequired[str | None]
-    # dwc:identificationRemarks
     identification_references: NotRequired[str | None]
     # dwc:identificationReferences: la guía o la clave que se consultó, con su página
+    identification_remarks: NotRequired[str | None]
+    # dwc:identificationRemarks
 
 
 class FilaMultimedia(TypedDict):

@@ -169,8 +169,8 @@ CREATE TABLE IF NOT EXISTS "proy_identificacion" (
   "date_identified" TEXT,
   "identification_verification_status" TEXT NOT NULL DEFAULT 'unverified',
   "identification_qualifier" TEXT,
-  "identification_remarks" TEXT,
-  "identification_references" TEXT
+  "identification_references" TEXT,
+  "identification_remarks" TEXT
 );
 CREATE INDEX IF NOT EXISTS "proy_identificacion_cuaderno_id" ON "proy_identificacion" ("cuaderno_id");
 CREATE INDEX IF NOT EXISTS "proy_identificacion_occurrence_id" ON "proy_identificacion" ("occurrence_id");
