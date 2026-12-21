@@ -173,6 +173,11 @@ try {
   await n.pulsar('Guardar cuándo y dónde');
   await n.esperar('Sin posición');
   acta.ok('y se puede quitar', true);
+  await n.pulsar('Corregir cuándo y dónde');
+  await n.escribir('Cuándo se vio', '2026-12-20T09:15');
+  await n.pulsar('Guardar cuándo y dónde');
+  await n.esperar('20 dic, 09:15');
+  acta.ok('la hora corregida es la que se lee, en hora de aquí', true);
 
   // --- Tamaños --------------------------------------------------------------------------------------
   for (const [ancho, alto] of [[320, 640], [390, 844], [1220, 800]]) {

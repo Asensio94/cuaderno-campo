@@ -7,7 +7,7 @@
 export interface Ficha {
   readonly id: string;
   readonly salidaId: string;
-  /** Cuándo se vio, con su desfase (`cdc:capturadoEn`), o el inicio de la salida. */
+  /** El día en que se vio, `AAAA-MM-DD` en hora local; lo que siga a esos diez caracteres no cuenta. */
   readonly cuando: string;
   /** El lugar de la salida; vacío si no se le puso. */
   readonly lugar: string;
@@ -55,8 +55,7 @@ export const normalizar = (s: string): string =>
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase();
 
-/** El día local de una marca con desfase: sus diez primeros caracteres. `2026-10-14T07:05+02:00`
- * fue el 14 allí donde se apuntó, se mire desde el huso que se mire. */
+/** El día de una ficha: sus diez primeros caracteres. Quien la construye ya lo da en hora local. */
 const diaDe = (iso: string): string => iso.slice(0, 10);
 
 export function contarFiltros(f: Filtros): number {

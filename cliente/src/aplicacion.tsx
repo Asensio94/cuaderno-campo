@@ -24,7 +24,6 @@ import {
   cerrarSalida,
   enmendarSalida,
   fijarPosicion,
-  isoLocal,
   recolocarOcurrencia,
   declararCuaderno,
   dispositivoId,
@@ -1535,7 +1534,8 @@ function CorregirCuandoDonde({
       if (posicion !== undefined) await fijarPosicion(o.id, posicion);
       if (cambioMomento || cambioSalida) {
         await recolocarOcurrencia(o.id, {
-          ...(cambioMomento ? { capturadoEn: isoLocal(new Date(momento)) } : {}),
+          // En UTC, como la escribe la captura: las horas se ordenan como texto.
+          ...(cambioMomento ? { capturadoEn: new Date(momento).toISOString() } : {}),
           ...(cambioSalida ? { salidaId: salida } : {}),
         });
       }

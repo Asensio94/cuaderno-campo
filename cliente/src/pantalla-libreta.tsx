@@ -17,7 +17,7 @@ import {
   type Filtros,
   type Medio,
 } from './libreta.ts';
-import { Curvas, Icono, dia, hora, plural } from './piezas.tsx';
+import { Curvas, Icono, dia, hora, inicioDe, plural } from './piezas.tsx';
 import { useMedio } from './visor.tsx';
 
 const CLAVE = 'cdc:libreta-filtros';
@@ -39,12 +39,21 @@ export function guardarFiltros(f: Filtros): void {
   }
 }
 
+/** El día de una marca, en la hora de este aparato: `cdc:capturadoEn` va en UTC, y una
+ * observación de las 00:30 de aquí no es del día anterior. */
+function diaLocal(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso.slice(0, 10);
+  const dd = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${dd(d.getMonth() + 1)}-${dd(d.getDate())}`;
+}
+
 function aFicha({ o, salida, notas }: EntradaLibreta): Ficha {
   const nombres = o.identificaciones.flatMap((i) => [i.literal, i.cientifico, i.referencia, i.motivoPropuesta, i.motivoDescarte]);
   return {
     id: o.id,
     salidaId: salida.id,
-    cuando: o.capturadoEn ?? salida.fecha,
+    cuando: diaLocal(o.capturadoEn ?? inicioDe(salida.fecha)),
     lugar: salida.localidad ?? '',
     texto: [o.comentario, ...notas, ...nombres].filter(Boolean).join(' '),
     grupos: gruposApuntados(o.caracteres),
