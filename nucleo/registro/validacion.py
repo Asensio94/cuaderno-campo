@@ -101,13 +101,19 @@ def validar_carga(
                 f"{tipo.tipo}: {termino} = {valor!r} fuera de {list(campo.enum)}"
             )
 
-    # Los grupos de `juntos`: todos o ninguno, y todos con valor o todos nulos.
-    for grupo in clase.juntos:
+    # Los grupos de `juntos`. En un alta: todos o ninguno, y todos con valor o todos nulos. En
+    # una enmienda puede venir parte (se conserva lo que había), salvo dos cosas: lo que se quita
+    # se quita entero, y un grupo de `inseparables` no se parte nunca.
+    for grupo in (*clase.juntos, *clase.inseparables):
         presentes = [t for t in grupo if t in carga]
         if not presentes:
             continue
         con_valor = [t for t in presentes if carga[t] is not None]
-        if len(presentes) != len(grupo) or (con_valor and len(con_valor) != len(grupo)):
+        entero = len(presentes) == len(grupo) and (not con_valor or len(con_valor) == len(grupo))
+        parcial_admitido = (
+            tipo.modo == "parche" and grupo in clase.juntos and len(con_valor) == len(presentes)
+        )
+        if not entero and not parcial_admitido:
             raise ErrorValidacion(
                 f"{tipo.tipo}: una posición va entera o no va: {list(grupo)} "
                 f"se apuntan juntos, y llegó {sorted(presentes)}"

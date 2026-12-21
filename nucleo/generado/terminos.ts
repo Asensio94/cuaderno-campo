@@ -38,6 +38,8 @@ export interface ClaseRegistro {
   readonly campos: readonly CampoRegistro[];
   /** Grupos de términos que una carga trae todos o ninguno (una posición entera, o nada). */
   readonly juntos: readonly (readonly string[])[];
+  /** Los que ni una enmienda puede partir: media coordenada no es un sitio. */
+  readonly inseparables: readonly (readonly string[])[];
 }
 
 export interface TipoSucesoRegistro {
@@ -120,7 +122,8 @@ export const REGISTRO: Registro = {
           "predeterminado": "privado"
         }
       ],
-      "juntos": []
+      "juntos": [],
+      "inseparables": []
     },
     {
       "nombre": "Sitio",
@@ -201,7 +204,8 @@ export const REGISTRO: Registro = {
           "derivado": false
         }
       ],
-      "juntos": []
+      "juntos": [],
+      "inseparables": []
     },
     {
       "nombre": "Salida",
@@ -319,7 +323,8 @@ export const REGISTRO: Registro = {
           "predeterminado": false
         }
       ],
-      "juntos": []
+      "juntos": [],
+      "inseparables": []
     },
     {
       "nombre": "Occurrence",
@@ -686,6 +691,12 @@ export const REGISTRO: Registro = {
           "dwc:decimalLongitude",
           "dwc:coordinateUncertaintyInMeters"
         ]
+      ],
+      "inseparables": [
+        [
+          "dwc:decimalLatitude",
+          "dwc:decimalLongitude"
+        ]
       ]
     },
     {
@@ -867,7 +878,8 @@ export const REGISTRO: Registro = {
           "derivado": false
         }
       ],
-      "juntos": []
+      "juntos": [],
+      "inseparables": []
     },
     {
       "nombre": "Multimedia",
@@ -989,7 +1001,8 @@ export const REGISTRO: Registro = {
           "predeterminado": false
         }
       ],
-      "juntos": []
+      "juntos": [],
+      "inseparables": []
     },
     {
       "nombre": "MeasurementOrFact",
@@ -1113,7 +1126,8 @@ export const REGISTRO: Registro = {
           "derivado": false
         }
       ],
-      "juntos": []
+      "juntos": [],
+      "inseparables": []
     },
     {
       "nombre": "Nota",
@@ -1177,7 +1191,8 @@ export const REGISTRO: Registro = {
           "predeterminado": false
         }
       ],
-      "juntos": []
+      "juntos": [],
+      "inseparables": []
     }
   ],
   "tipos": [

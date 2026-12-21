@@ -85,12 +85,18 @@ export function validarCarga(
     }
   }
 
-  // Los grupos de `juntos`: todos o ninguno, y todos con valor o todos nulos.
-  for (const grupo of clase.juntos) {
+  // Los grupos de `juntos`. En un alta: todos o ninguno, y todos con valor o todos nulos. En
+  // una enmienda puede venir parte (se conserva lo que había), salvo dos cosas: lo que se quita
+  // se quita entero, y un grupo de `inseparables` no se parte nunca.
+  const valor = (t: string) => carga[t] !== null && carga[t] !== undefined;
+  for (const grupo of [...clase.juntos, ...clase.inseparables]) {
     const presentes = grupo.filter((t) => t in carga);
     if (presentes.length === 0) continue;
-    const conValor = presentes.filter((t) => carga[t] !== null && carga[t] !== undefined);
-    if (presentes.length !== grupo.length || (conValor.length > 0 && conValor.length !== grupo.length)) {
+    const conValor = presentes.filter(valor);
+    const entero = presentes.length === grupo.length && (conValor.length === 0 || conValor.length === grupo.length);
+    const parcialAdmitido =
+      tipo.modo === 'parche' && clase.juntos.includes(grupo) && conValor.length === presentes.length;
+    if (!entero && !parcialAdmitido) {
       throw new ErrorValidacion(
         `${tipo.tipo}: una posición va entera o no va: ${JSON.stringify(grupo)} ` +
           `se apuntan juntos, y llegó ${JSON.stringify([...presentes].sort())}`,

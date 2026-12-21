@@ -298,6 +298,15 @@ export function pruebasDeAlmacen(motor: string, abrirBd: () => Promise<BaseDatos
       async () => e.escribir('ocurrencia.enmendada', id, { 'dwc:decimalLatitude': 43.2 }),
       /posición/,
     );
+    // Quitar la posición es quitar los tres: no puede quedar una incertidumbre sin punto.
+    await assert.rejects(
+      async () =>
+        e.escribir('ocurrencia.enmendada', id, { 'dwc:decimalLatitude': null, 'dwc:decimalLongitude': null }),
+      /posición/,
+    );
+    // Mover el punto sin repetir la incertidumbre sí: se conserva la que había.
+    await e.escribir('ocurrencia.enmendada', id, { 'dwc:decimalLatitude': 43.2, 'dwc:decimalLongitude': -3.7 });
+    await e.escribir('ocurrencia.enmendada', id, { 'dwc:coordinateUncertaintyInMeters': 30 });
     await almacen.cerrar();
   });
 

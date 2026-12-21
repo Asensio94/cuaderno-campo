@@ -82,6 +82,8 @@ class Clase:
     enlace: str | None = None
     # Grupos de términos que una carga trae todos o ninguno, y todos nulos o ninguno.
     juntos: tuple[tuple[str, ...], ...] = ()
+    # Grupos que ni una enmienda puede partir: latitud sin longitud no es un sitio.
+    inseparables: tuple[tuple[str, ...], ...] = ()
 
     @property
     def clave(self) -> Campo:
@@ -288,7 +290,11 @@ def _clase(bruto: dict[str, Any], namespaces: dict[str, str]) -> Clase:
         raise ErrorRegistro(f"{nombre}: no tiene ningún campo persistente además de la clave")
 
     juntos = tuple(tuple(g) for g in bruto.get("juntos", []))
+    inseparables = tuple(tuple(g) for g in bruto.get("inseparables", []))
     por_termino = {c.termino: c for c in campos}
+    for grupo in inseparables:
+        if not any(set(grupo) <= set(g) for g in juntos):
+            raise ErrorRegistro(f"{nombre}: un grupo de `inseparables` va dentro de uno de `juntos`")
     for grupo in juntos:
         if len(grupo) < 2:
             raise ErrorRegistro(f"{nombre}: un grupo de `juntos` tiene al menos dos términos")
@@ -310,6 +316,7 @@ def _clase(bruto: dict[str, Any], namespaces: dict[str, str]) -> Clase:
         fichero=bruto.get("fichero"),
         enlace=bruto.get("enlace"),
         juntos=juntos,
+        inseparables=inseparables,
     )
 
 

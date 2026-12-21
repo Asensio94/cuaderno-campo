@@ -543,3 +543,21 @@ def test_una_posicion_a_medias_no_entra(almacen: Almacen, medias: dict) -> None:
             escritor.nuevo_id(),
             {"dwc:eventID": salida, "dwc:recordedBy": "Pablo", **medias},
         )
+
+
+def test_una_enmienda_mueve_el_punto_pero_no_lo_parte(almacen: Almacen) -> None:
+    """El alta va entera; la enmienda puede traer parte, sin partir la coordenada ni dejar restos."""
+    from nucleo.registro.validacion import ErrorValidacion
+
+    escritor, salida = _con_salida(almacen)
+    ocurrencia = escritor.nuevo_id()
+    escritor.escribir("ocurrencia.registrada", ocurrencia, {"dwc:eventID": salida, "dwc:recordedBy": "Pablo"})
+    for mala in (
+        {"dwc:decimalLatitude": 43.2},
+        {"dwc:decimalLatitude": None, "dwc:decimalLongitude": None},
+        {"dwc:decimalLatitude": 43.2, "dwc:decimalLongitude": None},
+    ):
+        with pytest.raises(ErrorValidacion, match="posición"):
+            escritor.escribir("ocurrencia.enmendada", ocurrencia, mala)
+    escritor.escribir("ocurrencia.enmendada", ocurrencia, {"dwc:decimalLatitude": 43.2, "dwc:decimalLongitude": -3.7})
+    escritor.escribir("ocurrencia.enmendada", ocurrencia, {"dwc:coordinateUncertaintyInMeters": 30})

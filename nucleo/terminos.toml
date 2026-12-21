@@ -92,9 +92,12 @@ tabla = "proy_ocurrencia"
 papel = "nucleo"
 uri = "http://rs.tdwg.org/dwc/terms/Occurrence"
 fichero = "occurrence.txt"
-# Van los tres o ninguno, en el alta y en cada enmienda: una coordenada sin su incertidumbre es
-# una precisión inventada, y media coordenada no es un sitio.
+# En el alta van los tres o ninguno: una coordenada sin su incertidumbre es una precisión
+# inventada. Una enmienda puede traer solo parte (mover el punto y dejar la incertidumbre que
+# había, o afinar la incertidumbre), pero quitar la posición es quitar los tres a la vez.
 juntos = [["dwc:decimalLatitude", "dwc:decimalLongitude", "dwc:coordinateUncertaintyInMeters"]]
+# Y en cualquier suceso, enmiendas incluidas, media coordenada no es un sitio.
+inseparables = [["dwc:decimalLatitude", "dwc:decimalLongitude"]]
 campos = [
   { termino = "dwc:occurrenceID", tipo = "texto", clave = true, nota = "UUID v4 generado en el dispositivo, nunca en el servidor" },
   { termino = "cdc:cuadernoID", tipo = "texto", requerido = true, indice = true, exportar = false },
