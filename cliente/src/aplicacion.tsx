@@ -13,6 +13,7 @@ import { esOtraPestana } from './almacen/cliente.ts';
 import { grabar, hayMicrofono } from './audio.ts';
 import type { Grabacion, Grabadora } from './audio.ts';
 import {
+  almacen,
   SENSIBILIDADES,
   aceptarIdentificacion,
   anotar,
@@ -1764,8 +1765,8 @@ function Atascado({ motivo, reintentar }: { motivo: string; reintentar: () => vo
       <h2>El cuaderno no abre</h2>
       {motivo === 'otra-pestana' ? (
         <p>
-          Ya está abierto en otra pestaña o ventana de este navegador. El almacén toma sus
-          ficheros en exclusiva y solo admite uno a la vez: cierra la otra y reintenta.
+          Sigue abierto en otra pestaña o ventana de este navegador y no lo ha soltado. Pulsa
+          «Reintentar» para volver a pedírselo; si no basta, cierra la otra.
         </p>
       ) : (
         <p>{motivo}</p>
@@ -1773,6 +1774,24 @@ function Atascado({ motivo, reintentar }: { motivo: string; reintentar: () => vo
       <p className="ayuda">No se ha perdido nada: el registro sigue en disco sin tocar.</p>
       <button type="button" className="primario" onClick={reintentar}>
         Reintentar
+      </button>
+    </div>
+  );
+}
+
+/** Esta pestaña ha soltado el cuaderno porque se abrió en otra (o en la aplicación instalada). */
+function Cedido() {
+  return (
+    <div className="atascado">
+      <Icono n="aviso" tam={40} />
+      <h2>El cuaderno está abierto en otra ventana</h2>
+      <p>
+        Lo has abierto en otra pestaña o en la aplicación instalada, y solo puede estar en un
+        sitio a la vez. Sigue allí, o tráelo aquí.
+      </p>
+      <p className="ayuda">No se ha perdido nada: lo apuntado está guardado.</p>
+      <button type="button" className="primario" onClick={() => location.reload()}>
+        Usar aquí
       </button>
     </div>
   );
@@ -1812,6 +1831,8 @@ export function Aplicacion() {
   const [pantalla, setPantalla] = useState<Pantalla>({ tipo: 'auto' });
   const [persistente, setPersistente] = useState(true);
   const [fallo, setFallo] = useState<string | null>(null);
+  const [cedido, setCedido] = useState(false);
+  useEffect(() => almacen.alCeder(() => setCedido(true)), []);
   const instalacion = useInstalacion();
 
   const recargar = useCallback(() => {
@@ -1858,7 +1879,19 @@ export function Aplicacion() {
       pantalla.tipo === 'ficha',
   );
 
-  if (fallo !== null) return <Atascado motivo={fallo} reintentar={recargar} />;
+  if (cedido) return <Cedido />;
+  if (fallo !== null) {
+    return (
+      <Atascado
+        motivo={fallo}
+        reintentar={() => {
+          // Volver a pedir el relevo, por si la otra pestaña no oyó el primero.
+          almacen.pedirRelevo();
+          recargar();
+        }}
+      />
+    );
+  }
   if (campo === null) return <p className="cargando">Abriendo el cuaderno…</p>;
   if (pantalla.tipo === 'nube') {
     return (
