@@ -41,6 +41,11 @@ export interface AlmacenRemoto {
   cursor(dispositivoId: string): Promise<number>;
   desde(dispositivoId: string, seq: number, limite?: number): Promise<Suceso[]>;
   dispositivos(): Promise<string[]>;
+  /** Pide a cualquier otra pestaña o ventana que tenga este cuaderno abierto que lo suelte. */
+  pedirRelevo(): void;
+  /** Avisa cuando esta pestaña ha soltado el cuaderno porque otra lo ha pedido. Devuelve cómo
+   * dejar de escuchar. */
+  alCeder(aviso: () => void): () => void;
   /** El árbol local de taxones y las series (nucleo/registro-ts/taxones.ts). */
   versionTaxones(): Promise<string | null>;
   cargarTaxones(tsv: string, version: string): Promise<number>;
@@ -70,6 +75,55 @@ export function conectar(nombre: string): AlmacenRemoto {
     else pendiente.falla(new ErrorAlmacenRemoto(error));
   });
 
+  // --- Relevo entre pestañas ---------------------------------------------------------------
+  // El almacén toma sus ficheros en exclusiva: dos pestañas (o la aplicación instalada y una
+  // pestaña de Chrome, que en Android comparten almacén) no pueden tenerlo a la vez. Antes, la
+  // segunda se quedaba en «El cuaderno no abre» y había que encontrar y cerrar la primera, que
+  // en un teléfono puede estar escondida en segundo plano. Ahora la que se abre pide el relevo
+  // y la que ya estaba lo suelta: deja acabar lo que tenía encolado, cierra su trabajador (eso
+  // libera los ficheros) y lo dice en pantalla. Manda la última que se abre, que es la que la
+  // persona tiene delante.
+  const canal = typeof BroadcastChannel === 'function' ? new BroadcastChannel(`cdc-almacen-${nombre}`) : null;
+  let cedido = false;
+  const avisos = new Set<() => void>();
+  const MOTIVO_CEDIDO = 'el cuaderno se ha abierto en otra pestaña o ventana';
+
+  function pedirRelevo(): void {
+    canal?.postMessage({ tipo: 'relevo' });
+  }
+
+  canal?.addEventListener('message', (suceso: MessageEvent<{ tipo?: string }>) => {
+    if (suceso.data?.tipo !== 'relevo' || cedido) return;
+    cedido = true;
+    // Lo encolado termina antes (las peticiones van de una en una y `vaciar` es la última);
+    // si el trabajador no contesta en tres segundos, se cierra igual: una transacción a medias
+    // la deshace SQLite al abrir.
+    const soltar = () => {
+      trabajador.terminate();
+      const error = new ErrorAlmacenRemoto(MOTIVO_CEDIDO);
+      for (const [id, pendiente] of pendientes) {
+        pendientes.delete(id);
+        pendiente.falla(error);
+      }
+      for (const aviso of avisos) aviso();
+    };
+    const limite = new Promise<void>((r) => setTimeout(r, 3000));
+    void Promise.race([llamarYa('vaciar').catch(() => undefined), limite]).then(soltar);
+  });
+
+  // Una página que el navegador precarga sin enseñarla no le quita el cuaderno a la que sí se ve.
+  const precargando = (document as Document & { prerendering?: boolean }).prerendering === true;
+  if (precargando) document.addEventListener('prerenderingchange', pedirRelevo, { once: true });
+  else pedirRelevo();
+
+  function llamarYa<T>(metodo: string, ...args: unknown[]): Promise<T> {
+    const id = siguienteId++;
+    return new Promise<T>((resolver, rechazar) => {
+      pendientes.set(id, { ok: resolver as (v: unknown) => void, falla: rechazar });
+      trabajador.postMessage({ id, metodo, args } satisfies Peticion);
+    });
+  }
+
   trabajador.addEventListener('error', (suceso) => {
     // Si el trabajador se cae, todo lo pendiente se queda colgado para siempre. Mejor que la
     // interfaz se entere: en campo, un botón que no responde y no dice nada es lo peor.
@@ -81,11 +135,8 @@ export function conectar(nombre: string): AlmacenRemoto {
   });
 
   function llamar<T>(metodo: string, ...args: unknown[]): Promise<T> {
-    const id = siguienteId++;
-    return new Promise<T>((resolver, rechazar) => {
-      pendientes.set(id, { ok: resolver as (v: unknown) => void, falla: rechazar });
-      trabajador.postMessage({ id, metodo, args } satisfies Peticion);
-    });
+    if (cedido) return Promise.reject(new ErrorAlmacenRemoto(MOTIVO_CEDIDO));
+    return llamarYa<T>(metodo, ...args);
   }
 
   return {
@@ -103,6 +154,11 @@ export function conectar(nombre: string): AlmacenRemoto {
     cursor: (dispositivoId) => llamar('cursor', dispositivoId),
     desde: (dispositivoId, seq, limite) => llamar('desde', dispositivoId, seq, limite),
     dispositivos: () => llamar('dispositivos'),
+    pedirRelevo,
+    alCeder: (aviso) => {
+      avisos.add(aviso);
+      return () => avisos.delete(aviso);
+    },
     versionTaxones: () => llamar('versionTaxones'),
     cargarTaxones: (tsv, version) => llamar('cargarTaxones', tsv, version),
     buscarTaxones: (texto, limite) => llamar('buscarTaxones', texto, limite),

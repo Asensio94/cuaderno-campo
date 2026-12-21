@@ -84,11 +84,27 @@ async function almacen(): Promise<Almacen> {
   // cuaderno abierto —`AccessHandlePoolVFS` toma sus ficheros en exclusiva—, y eso se arregla
   // cerrando la otra pestaña, no recargando esta. Con `abriendo` fijado a una promesa fallida,
   // en cambio, la aplicación se quedaba inservible hasta recargar.
-  abriendo ??= abrirAlmacen().catch((error: unknown) => {
+  abriendo ??= abrirConPaciencia().catch((error: unknown) => {
     abriendo = null;
     throw error;
   });
   return abriendo;
+}
+
+/** La pestaña que tenía el cuaderno lo suelta cuando esta lo pide (almacen/cliente.ts, «relevo»),
+ * pero tarda un momento: acaba lo encolado y cierra. Mientras los ficheros sigan tomados se
+ * reintenta, unos seis segundos en total; cualquier otro fallo sale a la primera. */
+async function abrirConPaciencia(): Promise<Almacen> {
+  for (let intento = 0; ; intento += 1) {
+    try {
+      return await abrirAlmacen();
+    } catch (error) {
+      const mensaje = error instanceof Error ? error.message : String(error);
+      const tomado = /Access Handle|createSyncAccessHandle|NoModificationAllowed/i.test(mensaje);
+      if (!tomado || intento >= 14) throw error;
+      await new Promise((r) => setTimeout(r, 400));
+    }
+  }
 }
 
 async function abrirAlmacen(): Promise<Almacen> {
@@ -131,6 +147,8 @@ const METODOS: Record<string, (a: Almacen, args: readonly unknown[]) => Promise<
     }
     return informe;
   },
+  // Para el relevo entre pestañas: contesta cuando todo lo encolado antes ha terminado.
+  vaciar: async () => true,
   reconstruir: (a) => a.reconstruir(),
   proyeccion: (a) => a.proyeccion(),
   todos: (a) => a.todos(),
