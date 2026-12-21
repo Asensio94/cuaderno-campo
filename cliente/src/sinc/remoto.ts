@@ -12,7 +12,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import * as tus from 'tus-js-client';
 
 import { ErrorRemoto } from './motor.ts';
-import type { ArchivoPreparado, CandidatoRedaccion, Conflicto, Cursor, ObjetoRemoto, Remoto } from './motor.ts';
+import type { ArchivoPreparado, CandidatoRedaccion, Conflicto, Cursor, Declaracion, ObjetoRemoto, Remoto } from './motor.ts';
 import type { SucesoSubible } from './redaccion.ts';
 
 export const CUBO = 'medios';
@@ -207,6 +207,29 @@ export function remotoSupabase(sb: SupabaseClient, urlProyecto: string, clave: s
         }
       }
       return salida;
+    },
+
+    async declaraciones(cuaderno): Promise<Declaracion[]> {
+      const salida: Declaracion[] = [];
+      let despues: string | null = null;
+      for (;;) {
+        const filas: Declaracion[] = await rpc('declaraciones_redaccion', { p_cuaderno: cuaderno, p_despues: despues, p_limite: 1000 });
+        salida.push(...filas);
+        if (filas.length < 1000) break;
+        despues = filas[filas.length - 1].suceso_id;
+      }
+      return salida;
+    },
+
+    async porId(cuaderno, ids): Promise<SucesoSubible[]> {
+      if (!ids.length) return [];
+      const { data, error } = await sb
+        .from('suceso')
+        .select('suceso_id,cuaderno_id,dispositivo_id,hlc,seq,registrado_en,tipo,tipo_version,sujeto_tipo,sujeto_id,carga,carga_sha256,anterior_sha256,redactado,original_sha256')
+        .eq('cuaderno_id', cuaderno)
+        .in('suceso_id', [...ids]);
+      if (error) throw clasificar(error);
+      return (data ?? []).map((f) => ({ ...f, seq: Number(f.seq), tipo_version: Number(f.tipo_version) })) as SucesoSubible[];
     },
 
     async retirarArchivo(cuaderno, hash): Promise<void> {

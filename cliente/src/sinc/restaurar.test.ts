@@ -13,13 +13,15 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { Almacen } from '../../../nucleo/registro-ts/almacen.ts';
+import { MARGEN_ADELANTO_MS, MAX_CONTADOR, Reloj, formatear } from '../../../nucleo/registro-ts/hlc.ts';
+import { desempaquetar, empaquetar } from '../../../nucleo/registro-ts/zip.ts';
 import { empaquetarCopia, leerCopia } from '../../../nucleo/registro-ts/copia.ts';
 import { abrirSqliteNode } from '../../../nucleo/registro-ts/sqlite-node.ts';
 import { canonico, sha256Hex } from '../../../nucleo/registro-ts/suceso.ts';
 import type { Suceso } from '../../../nucleo/registro-ts/suceso.ts';
 import { comprobarCopia } from '../mudanza-logica.ts';
 import { describirDescartes, ingerirRescatando } from '../rescate.ts';
-import { ALCANCE_POR_DEFECTO, conciliarRedaccion, esRedaccionDe, redactar } from './redaccion.ts';
+import { ALCANCE_POR_DEFECTO, conciliarRedaccion, esRedaccionDe, generalizar, rangoDeMalla, redactar } from './redaccion.ts';
 import type { Sensibilidad } from './redaccion.ts';
 
 const CUADERNO = 'c0000000-0000-4000-8000-0000000000aa';
@@ -449,8 +451,10 @@ test('Fable I2: un error al plegar deja entrar lo anterior y dice desde dónde n
 test('Fable I4: una corrección hecha después de ver un apunte con el reloj adelantado gana', async () => {
   const a = await conConciliador();
   const e = await a.escritor(CUADERNO, 'adelantado-aaaa');
-  const cincoAnos = Date.now() + 5 * 365 * 24 * 3600 * 1000;
-  const n1 = await e.escribir('nota.escrita', 'n1', { 'cdc:cuerpoMarkdown': 'escrita con el reloj mal' }, { ahoraMs: cincoAnos });
+  // Doce horas: dentro del margen de un día en que una marca ajena se adopta. Antes eran cinco
+  // años; más allá del margen ya no se adopta (segunda revisión de Fable, N1; prueba de abajo).
+  const adelantado = Date.now() + 12 * 3600 * 1000;
+  const n1 = await e.escribir('nota.escrita', 'n1', { 'cdc:cuerpoMarkdown': 'escrita con el reloj mal' }, { ahoraMs: adelantado });
   await a.anadir([n1], { verificar: false });
   const b = await conConciliador();
   await b.anadir([n1], { verificar: true });
@@ -458,6 +462,44 @@ test('Fable I4: una corrección hecha después de ver un apunte con el reloj ade
   await b.anadir([await eb.escribir('nota.revisada', 'n1', { 'cdc:cuerpoMarkdown': 'corregida después' })], { verificar: false });
   const nota = (await b.filas('proy_nota')).find((f) => Object.values(f).includes('n1'))!;
   assert.equal(nota['cdc:cuerpoMarkdown'], 'corregida después');
+});
+
+test('Fable 2, N1: un apunte con la marca máxima no deja el cuaderno sin poder escribirse', async () => {
+  const a = await conConciliador();
+  const e = await a.escritor(CUADERNO, 'adelantado-aaaa');
+  const n1 = await e.escribir('nota.escrita', 'n1', { 'cdc:cuerpoMarkdown': 'con un reloj imposible' });
+  const veneno = { ...n1, hlc: '9999999999999-99999-adelantado-aaaa' };
+  const b = await conConciliador();
+  const eb0 = await b.escritor(CUADERNO, 'bien-bbbb');
+  await b.anadir([await eb0.escribir('nota.escrita', 'n0', { 'cdc:cuerpoMarkdown': 'antes' })], { verificar: false });
+  await b.anadir([veneno], { verificar: true });
+  // El escritor ya abierto sigue escribiendo, como hace el trabajador al recibir lo que baja.
+  eb0.reloj.recibir(veneno.hlc, Date.now());
+  const n2 = await eb0.escribir('nota.escrita', 'n2', { 'cdc:cuerpoMarkdown': 'después, con el escritor abierto' });
+  await b.anadir([n2], { verificar: false });
+  // Y uno nuevo, tras «reiniciar», también: abrir no lanza y lo escrito lleva la hora de aquí.
+  const eb = await b.escritor(CUADERNO, 'bien-bbbb');
+  const n3 = await eb.escribir('nota.escrita', 'n3', { 'cdc:cuerpoMarkdown': 'después de reiniciar' });
+  await b.anadir([n3], { verificar: false });
+  assert.ok(Number(n3.hlc.slice(0, 13)) < Date.now() + 60_000, 'no adopta la marca imposible');
+  assert.ok(n3.hlc > n2.hlc && n2.hlc > (await b.desde('bien-bbbb', 0, 1))[0].hlc, 'las marcas propias siguen creciendo');
+  assert.equal((await b.filas('proy_nota')).length, 4);
+});
+
+test('Fable 2, N1: el contador agotado pasa al milisegundo siguiente y el orden se conserva', () => {
+  const r = new Reloj('d1', 9_000, MAX_CONTADOR);
+  const m = r.emitir(9_000);
+  assert.deepEqual([m.fisicoMs, m.contador], [9_001, 0]);
+  assert.ok(formatear(m) > formatear({ fisicoMs: 9_000, contador: MAX_CONTADOR, dispositivoId: 'd1' }));
+  // Recibir justo en el borde tampoco rompe: una marca ajena dentro del margen, con el contador lleno.
+  const ahora = 1_800_000_000_000;
+  const cerca = ahora + MARGEN_ADELANTO_MS;
+  const r2 = new Reloj('d2');
+  const m2 = r2.recibir(`${cerca}-99999-otro`, ahora);
+  assert.deepEqual([m2.fisicoMs, m2.contador], [cerca + 1, 0]);
+  // Un milisegundo más allá del margen ya no se adopta.
+  const r3 = new Reloj('d3');
+  assert.equal(r3.recibir(`${cerca + 1}-00000-otro`, ahora).fisicoMs, ahora);
 });
 
 test('Fable M2: con la huella declarada, el original entra aunque la redacción guardada ya no la reproduzca el código de hoy', async () => {
@@ -511,4 +553,145 @@ test('Fable I1: la celda se calcula en decimal exacto, como el servidor', async 
   assert.equal(generalizar(-0.0001, 0.01), -0.005);
   assert.equal(generalizar(43.201234, 0.01), 43.205);
   assert.equal(generalizar(-3.831234, 0.1), -3.85);
+});
+
+// --- Segunda revisión de Fable (21-12-2026) --------------------------------------------------
+
+test('Fable 2, N7: la celda sale de la escritura decimal del número, también pegada a un borde', () => {
+  // Con `toFixed(12)` estos dos se redondeaban al otro lado del borde.
+  assert.equal(generalizar(0.00999999999999, 0.01), 0.005);
+  assert.equal(generalizar(-1e-13, 0.01), -0.005);
+  // Los vecinos: el borde exacto cae en la celda de arriba, y lo de antes sigue igual.
+  assert.equal(generalizar(0.01, 0.01), 0.015);
+  assert.equal(generalizar(-0.01, 0.01), -0.005);
+  assert.equal(generalizar(1e-7, 0.01), 0.005);
+  assert.equal(generalizar(-4.98, 0.01), -4.975);
+  assert.equal(generalizar(-180, 1), -179.5);
+  assert.equal(generalizar(1e21, 1), 1e21 + 0.5);
+  // Lo que no es un número finito no lanza: no es una posición y se deja como está.
+  assert.ok(Number.isNaN(generalizar(Number.NaN, 0.01)));
+  assert.equal(generalizar(Number.POSITIVE_INFINITY, 1), Number.POSITIVE_INFINITY);
+});
+
+test('Fable 2, N3: la malla de una carga se deduce de la posición, no de la incertidumbre', () => {
+  const con = (lat: number, lon: number, inc?: number) => ({ 'dwc:decimalLatitude': lat, 'dwc:decimalLongitude': lon, ...(inc === undefined ? {} : { 'dwc:coordinateUncertaintyInMeters': inc }) });
+  assert.equal(rangoDeMalla(con(43.235, -3.875)), 1);
+  assert.equal(rangoDeMalla(con(43.25, -3.85)), 2);
+  assert.equal(rangoDeMalla(con(43.5, -3.5)), 3);
+  // Una posición exacta con una precisión mala de origen no está en ninguna malla.
+  assert.equal(rangoDeMalla(con(43.201234, -3.831234, 1500)), 0);
+  assert.equal(rangoDeMalla(con(43.201234, -3.831234, 150000)), 0);
+  // Mezcla de mallas, o sin posición: ninguna.
+  assert.equal(rangoDeMalla(con(43.235, -3.85)), 0);
+  assert.equal(rangoDeMalla({ 'cdc:nombre': 'x' }), 0);
+  assert.equal(rangoDeMalla('no es JSON'), 0);
+  // Un parche con una sola coordenada también se reconoce.
+  assert.equal(rangoDeMalla({ 'dwc:decimalLatitude': 43.5 }), 3);
+});
+
+test('Fable 2, N8: manda la política más estricta, la del apunte o la fijada después', async () => {
+  const a = await conConciliador();
+  const e = await a.escritor(CUADERNO, TELEFONO);
+  const s = await e.escribir('ocurrencia.registrada', 'o9', { 'dwc:eventID': 'e1', 'dwc:recordedBy': 'Elisa', 'dwc:decimalLatitude': 43.2345, 'dwc:decimalLongitude': -3.8765, 'dwc:coordinateUncertaintyInMeters': 6, 'cdc:politicaSensibilidad': 'difuso_1km' });
+  const latCon = async (vigente: Sensibilidad | undefined) => JSON.parse((await redactar(s, ALCANCE_POR_DEFECTO, () => vigente)).carga)['dwc:decimalLatitude'];
+  assert.equal(await latCon('difuso_10km'), 43.25, 'endurecida después: llega');
+  assert.equal(await latCon('retenido'), 43.5);
+  // Los vecinos: relajarla no afina, y sin política vigente vale la del apunte.
+  assert.equal(await latCon('publico'), 43.235);
+  assert.equal(await latCon(undefined), 43.235);
+});
+
+test('Fable 2, N5: una divergencia en una copia grande no se paga número a número', async () => {
+  const movil = await telefono(300);
+  const buenos = (await copiaDe(movil)).sucesos;
+  const destino = await conConciliador();
+  await destino.anadir(buenos.slice(0, 6), { verificar: true });
+  // Una nota propia posterior: todo lo que entre después llega «atrasado» y reconstruye.
+  const propio = await destino.escritor(CUADERNO, 'ordenador-bbbb');
+  await destino.anadir([await propio.escribir('nota.escrita', 'propia', { 'cdc:cuerpoMarkdown': 'del ordenador' })], { verificar: false });
+  const k = 4;
+  const carga = canonico({ ...JSON.parse(buenos[k].carga), 'dwc:decimalLatitude': 40.1 });
+  const otra = { ...buenos[k], carga, carga_sha256: await sha256Hex(carga) };
+  let llamadas = 0;
+  const r = await ingerirRescatando(buenos.map((s, i) => (i === k ? otra : s)), (s, o) => {
+    llamadas += 1;
+    return destino.anadir(s, o);
+  });
+  assert.equal(r.nuevos, buenos.length - 6);
+  assert.deepEqual(r.descartes, []);
+  assert.deepEqual(r.divergencias.map((d) => d.seq), [5]);
+  assert.equal(await destino.cursor(TELEFONO), buenos.length);
+  // Por mitades: del orden de 2·log2(n) lotes, no uno por apunte (eran más de 300).
+  assert.ok(llamadas <= 2 * Math.ceil(Math.log2(buenos.length)) + 4, `demasiados lotes: ${llamadas}`);
+});
+
+test('Fable 2, N5: por mitades se sigue cortando donde hay que cortar, y entra lo anterior', async () => {
+  const movil = await telefono(40);
+  const buenos = (await copiaDe(movil)).sucesos;
+  const raro = { ...buenos[30], tipo: 'cosa.rara' };
+  const destino = await conConciliador();
+  const r = await ingerirRescatando(buenos.map((s, i) => (i === 30 ? raro : s)), (s, o) => destino.anadir(s, o));
+  assert.equal(r.nuevos, 30);
+  assert.equal(r.descartes.length, 1);
+  assert.equal(r.descartes[0].desdeSeq, 31);
+  assert.equal(r.descartes[0].cuantos, buenos.length - 30);
+  assert.equal(await destino.cursor(TELEFONO), 30);
+});
+
+test('Fable 2, N9: una línea mala en apartados.jsonl no impide leer la copia, y lo apartado ajeno no se guarda', async () => {
+  const movil = await telefono();
+  const nube = await comoEnLaNube(movil);
+  const ordenador = await conConciliador();
+  await bajar(ordenador, nube);
+  await ordenador.anadir(await o2Falso((await copiaDe(movil)).sucesos), { verificar: true });
+  const apartados = await ordenador.apartados();
+  const { blob } = await empaquetarCopia({ sucesos: await ordenador.todos(), cuadernoId: null, dispositivoId: null, medio: async () => null, apartados });
+  const texto = new TextDecoder();
+  const entradas = [];
+  for (const e of await desempaquetar(blob)) {
+    let datos = await e.leer();
+    if (e.nombre === 'apartados.jsonl') {
+      datos = new TextEncoder().encode(`esto no es JSON\nnull\n{"suceso_id":7}\n${texto.decode(datos)}`);
+    }
+    entradas.push({ nombre: e.nombre, datos });
+  }
+  const copia = await leerCopia(await empaquetar(entradas));
+  assert.equal(copia.apartados.length, 1, 'la línea buena se lee; las tres malas se saltan');
+  const otro = await conConciliador();
+  await otro.anadir(copia.sucesos, { verificar: true });
+  const cargaAjena = canonico({ x: 1 });
+  const guardados = await otro.guardarApartados([
+    ...copia.apartados.map((a) => ({ ...a, motivo: 'm'.repeat(5000) })),
+    { suceso_id: '00000000-0000-7000-8000-000000000000', carga: cargaAjena, carga_sha256: await sha256Hex(cargaAjena), motivo: 'de un apunte que no existe' },
+  ]);
+  assert.equal(guardados, 1);
+  assert.equal((await otro.apartados())[0].motivo.length, 500);
+});
+
+test('Fable 2, N4: lo que la nube declara permite encontrar un «original» que no lo es', async () => {
+  const movil = await telefono();
+  const nube = await comoEnLaNube(movil);
+  const declaraciones = Object.entries(PROCEDENCIA.get(nube)!).map(([suceso_id, original_sha256]) => ({
+    suceso_id, original_sha256, carga_sha256: nube.find((s) => s.suceso_id === suceso_id)!.carga_sha256,
+  }));
+  assert.equal(declaraciones.length, 3);
+  // El teléfono (originales) y un aparato que bajó de la nube (redactados): nada que revisar.
+  assert.deepEqual(await movil.porRevisar(declaraciones), []);
+  const bajado = await conConciliador();
+  await bajar(bajado, nube);
+  assert.deepEqual(await bajado.porRevisar(declaraciones), []);
+  // Un aparato que restauró una copia manipulada antes de vincular: ese apunte, y solo ese.
+  const falsos = await o2Falso((await copiaDe(movil)).sucesos);
+  const enganado = await conConciliador();
+  await enganado.anadir(falsos, { verificar: true });
+  const o2 = nube.find((s) => s.sujeto_id === 'o2' && s.tipo === 'ocurrencia.registrada')!;
+  assert.deepEqual(await enganado.porRevisar(declaraciones), [o2.suceso_id]);
+  // Lo que hace el motor con eso: traer lo de la nube con su procedencia. Lo falso se desplaza.
+  await enganado.anadir([o2], { verificar: true, procedencia: { [o2.suceso_id]: PROCEDENCIA.get(nube)![o2.suceso_id] } });
+  assert.equal(await latitudDeO2(enganado), 43.25, 'vigente: lo que hay en la nube');
+  assert.equal((await enganado.apartados()).length, 1, 'lo falso queda apartado, no perdido');
+  assert.deepEqual(await enganado.porRevisar(declaraciones), []);
+  // Y el original verdadero ya puede entrar.
+  await enganado.anadir((await copiaDe(movil)).sucesos, { verificar: true });
+  assert.equal(await latitudDeO2(enganado), 43.2345);
 });

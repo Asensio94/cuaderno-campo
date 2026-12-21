@@ -22,7 +22,8 @@ import type { Informe } from '../../../nucleo/registro-ts/almacen.ts';
 import type { Fila } from '../../../nucleo/registro-ts/pliegue.ts';
 import { datosDe, sha256Hex } from '../../../nucleo/registro-ts/suceso.ts';
 import type { Suceso } from '../../../nucleo/registro-ts/suceso.ts';
-import { redactar } from './redaccion.ts';
+import { Reloj } from '../../../nucleo/registro-ts/hlc.ts';
+import { rangoDeMalla, redactar } from './redaccion.ts';
 import type { Alcance, Sensibilidad, SucesoSubible } from './redaccion.ts';
 
 export type Rol = 'propietario' | 'editor' | 'lector';
@@ -67,6 +68,11 @@ export interface Remoto {
   /** Los sucesos de ocurrencia que esta cuenta subió y siguen en el servidor sin redactar. */
   /** Los apuntes propios con posición, redactados o no, de esos sujetos (o de todos si `null`). */
   paraRedactar(cuaderno: string, tipos: readonly string[], sujetos: readonly string[] | null): Promise<CandidatoRedaccion[]>;
+  /** Lo que la nube declara de cada apunte redactado del cuaderno: la huella de su original y la
+   * de lo que hay arriba. */
+  declaraciones(cuaderno: string): Promise<Declaracion[]>;
+  /** Esos apuntes, tal como están en la nube. */
+  porId(cuaderno: string, ids: readonly string[]): Promise<SucesoSubible[]>;
   objetos(cuaderno: string): Promise<ObjetoRemoto[]>;
   /** Sube el archivo y devuelve lo que ha quedado en el cubo: lo mismo, o —si ya había uno de
    * una subida anterior que no llegó a anotarse— el que había. */
@@ -83,6 +89,9 @@ export interface Local {
   dispositivos(): Promise<string[]>;
   anadir(sucesos: readonly Suceso[], opciones?: { verificar?: boolean; procedencia?: Readonly<Record<string, string>> }): Promise<Informe>;
   filas(tabla: string): Promise<Fila[]>;
+  /** De esas declaraciones, los apuntes que este aparato tiene en una versión que no es ni el
+   * original que la nube declara ni lo que hay arriba. */
+  porRevisar(declaraciones: readonly Declaracion[]): Promise<string[]>;
   /** El medio tal como está en el aparato, o null si no está. */
   medio(hash: string): Promise<Blob | null>;
   /** Lo que sube de ese medio: saneado y, para las fotos, su miniatura. `null` en `original` si
@@ -100,6 +109,12 @@ export interface Conflicto {
   readonly suceso_b: string;
 }
 
+export interface Declaracion {
+  readonly suceso_id: string;
+  readonly original_sha256: string;
+  readonly carga_sha256: string;
+}
+
 export interface CandidatoRedaccion {
   readonly suceso_id: string;
   readonly dispositivo_id: string;
@@ -114,18 +129,6 @@ export interface CandidatoRedaccion {
 const TIPOS_CON_POSICION = Object.entries(TIPOS_POR_CLAVE)
   .filter(([, t]) => t.clase === 'Occurrence' || t.clase === 'Sitio')
   .map(([clave]) => clave.split('@')[0]);
-
-const incertidumbreDe = (carga: string): number => {
-  try {
-    const v = (JSON.parse(carga) as Record<string, unknown>)['dwc:coordinateUncertaintyInMeters'];
-    return typeof v === 'number' ? v : 0;
-  } catch {
-    return 0;
-  }
-};
-
-/** Un día: más allá, el reloj de quien escribió está adelantado. */
-const MARGEN_RELOJ_MS = 24 * 3600 * 1000;
 
 export interface Resultado {
   readonly bajados: number;
@@ -144,6 +147,9 @@ export interface Resultado {
   readonly redaccionesFallidas: { suceso_id: string; motivo: string }[];
   /** Aparatos con apuntes fechados más de un día en el futuro (revisión de Fable, I4). */
   readonly relojesAdelantados: string[];
+  /** Apuntes que este aparato guarda en una versión que la nube no acredita y que no se han
+   * podido poner de acuerdo con ella. */
+  readonly sinAcreditar: { suceso_id: string; motivo: string }[];
   readonly conflictos: Conflicto[];
   readonly reconstruida: boolean;
   /** Si el ciclo se cortó: por qué. Lo ya hecho, hecho está. */
@@ -242,6 +248,7 @@ export async function sincronizar(local: Local, remoto: Remoto, o: Opciones): Pr
     atascados: [] as { dispositivo: string; motivo: string }[],
     redaccionesFallidas: [] as { suceso_id: string; motivo: string }[],
     relojesAdelantados: [] as string[],
+    sinAcreditar: [] as { suceso_id: string; motivo: string }[],
     conflictos: [] as Conflicto[],
     reconstruida: false,
     corte: undefined as Resultado['corte'],
@@ -269,7 +276,7 @@ export async function sincronizar(local: Local, remoto: Remoto, o: Opciones): Pr
         decir(`bajando el registro de ${c.dispositivo_id}`);
         const llegan = await remoto.bajar(o.cuaderno, c.dispositivo_id, tengo, lote);
         if (llegan.length === 0) break;
-        if (llegan.some((s) => Number(s.hlc.slice(0, 13)) > Date.now() + MARGEN_RELOJ_MS) && !r.relojesAdelantados.includes(c.dispositivo_id)) {
+        if (llegan.some((s) => Reloj.adelantada(s.hlc, Date.now())) && !r.relojesAdelantados.includes(c.dispositivo_id)) {
           r.relojesAdelantados.push(c.dispositivo_id);
         }
         // Lo que llega se verifica contra su propio hash, redactado o no: el servidor guarda
@@ -300,6 +307,32 @@ export async function sincronizar(local: Local, remoto: Remoto, o: Opciones): Pr
       }
     }
 
+    // --- Contrastar lo que ya se tenía -------------------------------------------------
+    // Bajar solo trae lo que está por encima del cursor. Un apunte que este aparato ya tenía
+    // (una copia restaurada antes de vincular) no vuelve a bajar, así que la huella que la nube
+    // declara de su original no llegaba nunca y un «original» manipulado se quedaba vigente
+    // (segunda revisión de Fable, N4). En cada ciclo se piden las declaraciones, que son pocas
+    // (solo lo redactado), y lo que no cuadra se trae y se concilia como cualquier bajada: lo
+    // compatible sin acreditar se desplaza. De paso, un aparato que bajó una redacción recibe
+    // la más gruesa si después se endureció.
+    if (seguir()) {
+      const declaraciones = await remoto.declaraciones(o.cuaderno);
+      const dudosos = declaraciones.length ? await local.porRevisar(declaraciones) : [];
+      for (let i = 0; i < dudosos.length && seguir(); i += 100) {
+        const arriba = await remoto.porId(o.cuaderno, dudosos.slice(i, i + 100));
+        for (const s of arriba) {
+          if (!s.redactado || !s.original_sha256) continue;
+          try {
+            const informe = await local.anadir([sinExtras(s)], { verificar: true, procedencia: { [s.suceso_id]: s.original_sha256 } });
+            r.reconstruida ||= informe.reconstruida;
+          } catch (error) {
+            // Ni el original ni compatible con lo de la nube: no se toca y se dice.
+            r.sinAcreditar.push({ suceso_id: s.suceso_id, motivo: error instanceof Error ? error.message : String(error) });
+          }
+        }
+      }
+    }
+
     // --- Subir el registro -------------------------------------------------------------
     if (puedeEscribir && seguir()) {
       const ocurrencias = new Map<string, Sensibilidad>();
@@ -321,6 +354,15 @@ export async function sincronizar(local: Local, remoto: Remoto, o: Opciones): Pr
           // El almacén puede tener el registro de otro cuaderno (una copia ajena restaurada).
           // Eso no es de aquí: ni sube ni se le enseña a esta cuenta.
           if (trozo.some((s) => s.cuaderno_id !== o.cuaderno)) break;
+          // El reloj de ese aparato (este u otro cuyo registro está aquí por una copia) va más
+          // de un día por delante: el servidor no admite esos apuntes. Lo de ese aparato se
+          // queda sin subir desde ahí, se dice por qué, y lo de los demás sigue (N1, N10).
+          const adelantado = trozo.findIndex((s) => Reloj.adelantada(s.hlc, Date.now()));
+          if (adelantado >= 0) {
+            if (!r.relojesAdelantados.includes(d)) r.relojesAdelantados.push(d);
+            trozo.length = adelantado;
+            if (trozo.length === 0) break;
+          }
           decir(`subiendo ${trozo.length} apuntes`);
           const subibles: SucesoSubible[] = [];
           for (const s of trozo) subibles.push(await redactar(s, o.alcance, politicaDe));
@@ -341,6 +383,7 @@ export async function sincronizar(local: Local, remoto: Remoto, o: Opciones): Pr
           }
 
           desde += trozo.length;
+          if (adelantado >= 0) break;
         }
       }
     }
@@ -363,13 +406,19 @@ export async function sincronizar(local: Local, remoto: Remoto, o: Opciones): Pr
         const candidatos = await remoto.paraRedactar(o.cuaderno, TIPOS_CON_POSICION, todos ? null : sensibles);
         for (const x of candidatos) {
           if (!seguir()) break;
+          // Lo que ya está en la malla más gruesa no puede endurecerse más: ni consulta local ni
+          // huella (N11).
+          const mallaArriba = x.redactado ? rangoDeMalla(x.carga) : 0;
+          if (mallaArriba === 3) continue;
           const [mio] = await local.desde(x.dispositivo_id, x.seq - 1, 1);
           if (!mio || mio.suceso_id !== x.suceso_id) continue;
           const nuevo = await redactar(mio, o.alcance, (id) => politicas.get(id));
           if (!nuevo.redactado || nuevo.carga_sha256 === x.carga_sha256) continue;
           // Lo que en la nube ya está igual o más grueso no se afina: relajar la política no
           // devuelve precisión a lo compartido.
-          if (x.redactado && incertidumbreDe(x.carga) >= incertidumbreDe(nuevo.carga)) continue;
+          // Se mira la malla y no la incertidumbre: una precisión mala de origen (1.500 m) no es
+          // una redacción (N3), y un parche sin incertidumbre también se endurece (N8).
+          if (x.redactado && mallaArriba >= rangoDeMalla(nuevo.carga)) continue;
           try {
             await remoto.redactarSubido(o.cuaderno, nuevo);
             r.reredactados += 1;

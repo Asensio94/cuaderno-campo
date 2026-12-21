@@ -305,9 +305,19 @@ function Vinculado({ sinc, hacer, ocupado, nombre }: { sinc: Estado; hacer: Hace
           </Aviso>
         )}
         {r && r.relojesAdelantados.length > 0 && (
-          <Aviso tono="flojo">
-            Hay apuntes fechados en el futuro (aparato {r.relojesAdelantados.join(', ')}): ese aparato tiene la
-            hora adelantada. Lo que escribas aquí después irá igualmente detrás, pero conviene corregir su hora.
+          <Aviso tono="mal">
+            Hay apuntes fechados más de un día en el futuro (aparato {r.relojesAdelantados.join(', ')}): ese
+            aparato tiene la hora adelantada. La nube no admite apuntes con esa fecha, así que lo de ese
+            aparato no sube hasta que la hora real la alcance; aquí sigue todo guardado y entra en la copia.
+            Corrige la hora del aparato.
+          </Aviso>
+        )}
+        {r && r.sinAcreditar.length > 0 && (
+          <Aviso tono="mal">
+            {r.sinAcreditar.length === 1 ? 'Un apunte' : `${r.sinAcreditar.length} apuntes`} de este aparato no
+            {r.sinAcreditar.length === 1 ? ' coincide' : ' coinciden'} con lo que hay en la nube ni con el original
+            que la nube conoce (vendrá de una copia restaurada). No se ha tocado nada; restaura la copia del
+            aparato que lo apuntó para recuperar el original.
           </Aviso>
         )}
         {r && r.archivosOmitidos.length > 0 && (

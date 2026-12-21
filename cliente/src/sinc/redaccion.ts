@@ -69,24 +69,55 @@ const MALLA: Record<Exclude<Sensibilidad, 'publico'>, { grados: number; metros: 
 export function generalizar(valor: number, grados: number): number {
   // En decimal exacto, como el servidor (`centro_de_celda`, en `numeric`): en coma flotante,
   // -4,98 / 0,01 da -498,00000000000006 y la celda salía otra (revisión de Fable, I1). El valor se
-  // toma por su escritura decimal, que es lo que viaja en el JSON.
+  // toma por su escritura decimal, `String(valor)`, que es la que viaja en el JSON y la que el
+  // servidor lee; con `toFixed(12)` se redondeaba a menos de 10⁻¹² de un borde (N7).
+  if (!Number.isFinite(valor)) return valor;
   const escala = grados >= 1 ? 1n : grados >= 0.1 ? 10n : 100n;
   const decimales = grados >= 1 ? 1 : grados >= 0.1 ? 2 : 3;
-  const UNO = 10n ** 12n;
-  const texto = Math.abs(valor).toFixed(12);
-  const [ent, frac] = texto.split('.');
-  const absoluto = BigInt(ent) * UNO + BigInt(frac);
-  const escalado = valor < 0 ? -absoluto : absoluto; // valor × 10¹²
-  const paso = UNO / escala;
-  let celda = escalado / paso; // trunca hacia cero
-  if (escalado < 0n && celda * paso !== escalado) celda -= 1n; // suelo
+  // |valor| = digitos × 10^-exp, exacto.
+  const partes = /^(\d+)(?:\.(\d+))?(?:e([+-]\d+))?$/.exec(String(Math.abs(valor)));
+  if (!partes) return valor;
+  let digitos = BigInt(partes[1] + (partes[2] ?? ''));
+  let exp = (partes[2]?.length ?? 0) - Number(partes[3] ?? 0);
+  if (exp < 0) {
+    digitos *= 10n ** BigInt(-exp);
+    exp = 0;
+  }
+  const divisor = 10n ** BigInt(exp);
+  const producto = digitos * escala;
+  let celda = producto / divisor; // suelo de |valor| × escala
+  if (valor < 0) celda = producto % divisor === 0n ? -celda : -celda - 1n; // suelo del negativo
   // Centro: (celda + ½) / escala = (2·celda + 1) · 5 / (escala · 10)
   const numerador = (2n * celda + 1n) * 5n;
   const negativo = numerador < 0n;
-  const digitos = (negativo ? -numerador : numerador).toString().padStart(decimales + 1, '0');
-  const cadena = `${negativo ? '-' : ''}${digitos.slice(0, -decimales)}.${digitos.slice(-decimales)}`;
+  const cifras = (negativo ? -numerador : numerador).toString().padStart(decimales + 1, '0');
+  const cadena = `${negativo ? '-' : ''}${cifras.slice(0, -decimales)}.${cifras.slice(-decimales)}`;
   return Number(cadena);
 }
+
+/** En qué malla está ya una carga: 1 (0,01°), 2 (0,1°) o 3 (1°) si todas sus coordenadas son
+ * centro de celda de esa malla; 0 si no lo son de ninguna (posición sin generalizar) o no hay
+ * posición. Las tres mallas no comparten centros, así que la respuesta es única. Sirve para no
+ * pedir al servidor que afine: la incertidumbre no vale de señal, porque un apunte sin redactar
+ * puede traerla grande de origen (segunda revisión de Fable, N3 y N8). */
+export function rangoDeMalla(carga: string | Record<string, unknown>): 0 | 1 | 2 | 3 {
+  let datos: Record<string, unknown>;
+  try {
+    datos = typeof carga === 'string' ? (JSON.parse(carga) as Record<string, unknown>) : carga;
+  } catch {
+    return 0;
+  }
+  if (datos === null || typeof datos !== 'object') return 0;
+  const coordenadas = [datos[LAT], datos[LON]].filter((v): v is number => typeof v === 'number');
+  if (!coordenadas.length) return 0;
+  const mallas = [0.01, 0.1, 1] as const;
+  for (let i = 0; i < mallas.length; i++) {
+    if (coordenadas.every((v) => generalizar(v, mallas[i]) === v)) return (i + 1) as 1 | 2 | 3;
+  }
+  return 0;
+}
+
+const ORDEN: Record<Sensibilidad, number> = { publico: 0, difuso_1km: 1, difuso_10km: 2, retenido: 3 };
 
 function esSensibilidad(v: unknown): v is Sensibilidad {
   return v === 'publico' || v === 'difuso_1km' || v === 'difuso_10km' || v === 'retenido';
@@ -125,8 +156,11 @@ export function cargaRedactada(
     let politica: Sensibilidad = 'publico';
     if (alcance.posiciones === 'ninguna') politica = 'retenido';
     else if (tipo.clase === 'Occurrence') {
+      // La más estricta de la que trae el apunte y la vigente: una política endurecida después
+      // también alcanza al apunte que declaró la suya (N8), y relajarla no afina.
       const propia = carga[POLITICA];
-      politica = esSensibilidad(propia) ? propia : (politicaDe(s.sujeto_id) ?? 'publico');
+      const vigente = politicaDe(s.sujeto_id) ?? 'publico';
+      politica = esSensibilidad(propia) && ORDEN[propia] > ORDEN[vigente] ? propia : vigente;
     }
     if (politica !== 'publico') {
       const { grados, metros } = MALLA[politica];

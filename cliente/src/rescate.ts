@@ -114,27 +114,34 @@ export async function ingerirRescatando(sucesos: readonly Suceso[], anadir: Anad
     }
     if (corte) descartes.push(corte);
     if (!grupos.length) continue;
-    try {
-      sumar(await anadir(grupos.flatMap((g) => g.buenas), { verificar: true }));
-      continue;
-    } catch {
-      // Número a número, para saber dónde y por qué (revisión de Fable, I2).
-    }
-    for (const [k, g] of grupos.entries()) {
+    // De una vez si se puede. Si el lote falla, por mitades: el tramo sano entra entero y solo
+    // se llega al número suelto donde está el problema, para saber dónde y por qué (revisión de
+    // Fable, I2). Número a número costaba el cuadrado del tamaño de la copia, porque cada
+    // apunte atrasado reconstruye la proyección (segunda revisión, N5). Siempre la mitad
+    // izquierda primero: la cadena de un aparato entra en orden. Devuelve `false` si hay que
+    // dejar de meter apuntes de este aparato.
+    const meter = async (desde: number, hasta: number): Promise<boolean> => {
       try {
-        sumar(await anadir(g.buenas, { verificar: true }));
+        sumar(await anadir(grupos.slice(desde, hasta).flatMap((g) => g.buenas), { verificar: true }));
+        return true;
       } catch (e) {
+        if (hasta - desde > 1) {
+          const medio = desde + Math.ceil((hasta - desde) / 2);
+          return (await meter(desde, medio)) && (await meter(medio, hasta));
+        }
+        const g = grupos[desde];
         if (e instanceof ErrorConflicto && e.conGuardado) {
           // El número ya está ocupado aquí por otra versión: la cadena sigue intacta, así que
           // no corta; se conserva lo guardado y se dice.
           divergencias.push({ dispositivo, seq: g.seq, motivo: 'la copia trae otra versión de un apunte que ya estaba; se conserva la guardada' });
-          continue;
+          return true;
         }
         const motivo = e instanceof ErrorConflicto ? `versiones distintas del mismo apunte: ${mensaje(e)}` : mensaje(e);
-        descartes.push({ dispositivo, desdeSeq: g.seq, cuantos: grupos.length - k, motivo });
-        break;
+        descartes.push({ dispositivo, desdeSeq: g.seq, cuantos: grupos.length - desde, motivo });
+        return false;
       }
-    }
+    };
+    await meter(0, grupos.length);
   }
   // Si no ha entrado nada de nada, el fallo original es la mejor explicación.
   if (nuevos + repetidos + sustituidos + apartados === 0) throw primero;

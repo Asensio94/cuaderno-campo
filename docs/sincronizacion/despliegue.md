@@ -26,7 +26,7 @@ las cuentas ficticias se leen ahí.
 npm run prueba:sinc
 ```
 
-Son 55 pruebas con cuentas ficticias (`*@prueba.invalid`), que se crean y se borran solas.
+Son 85 pruebas con cuentas ficticias (`*@prueba.invalid`), que se crean y se borran solas.
 Las pruebas se niegan a correr contra algo que no sea `127.0.0.1`.
 
 Para usar la aplicación contra la pila local, crea `cliente/.env.development.local` (no se versiona) con la
@@ -58,21 +58,14 @@ npx supabase link --project-ref <ref>
 npx supabase db push
 ```
 
-En el proyecto «Cuaderno de Campo» (`fwvqapmzuvgiintbxglp`) está aplicada **solo la primera
-migración** (`20261220000001_sincronizacion.sql`). **El proyecto gestionado NO tiene aplicadas**
-estas dos, que solo existen y se han probado en la pila local:
-
-- `20261221000001_sesion_viva.sql`: hace inmediata la revocación de una sesión. Sin ella, un
-  teléfono perdido sigue leyendo hasta una hora después de «Cerrar la sesión en los demás
-  aparatos».
-- `20261221000002_redaccion_y_adjuntos.sql` (nueva): cierra `G-A-01` (`redactar_suceso` ya no deja
-  borrar campos que la redacción no puede quitar) y `G-A-02` (`adjunto_mio` lee el campo JSON del
-  apunte en vez de buscar el hash como texto, de modo que una editora ya no puede reclamar el
-  archivo de un medio ajeno). Hasta que se aplique, esos dos agujeros siguen abiertos en el
-  proyecto gestionado.
-
-Aplicarlas es decisión de Pablo: `npx supabase db push --dry-run` (debe listar solo esas dos) y
-después `npx supabase db push`. No cambian datos. No se han ejecutado desde este trabajo.
+En el proyecto «Cuaderno de Campo» (`fwvqapmzuvgiintbxglp`) se aplicó el 20-12-2026 **solo la
+primera migración** (`20261220000001_sincronizacion.sql`). Las cinco siguientes
+(`20261221000001` a `20261221000004` y `20261222000001`) cierran lo que encontraron las
+revisiones de Gemini, Codex y Fable (revocación inmediata, redacción, adjuntos, tipos, reloj,
+reglas de lectura) y van juntas: `npx supabase db push --dry-run` debe listar exactamente esas
+cinco, y después `npx supabase db push`. No cambian datos. La aplicación de esta rama necesita
+las seis: contra un proyecto con solo la primera, la sincronización falla al pedir funciones que
+no existen.
 
 `db push` aplica las migraciones de `supabase/migrations/`. Crea las tablas, las reglas de
 acceso, las funciones y el cubo privado `medios` (25 MiB por archivo; solo JPEG, PNG, WebP y WAV).
@@ -128,6 +121,11 @@ publicable. Son los dos únicos datos del servidor que van en el cliente.
 ```bash
 node herramientas/diagnostico_nube.mjs
 ```
+
+**La que se publica** la construye GitHub Actions (`.github/workflows/pages.yml`), que no ve ese
+fichero: toma las dos de las variables del repositorio `VITE_SUPABASE_URL` y
+`VITE_SUPABASE_CLAVE_PUBLICABLE` (Settings → Secrets and variables → Actions → Variables). Sin
+ellas publica la aplicación sin nube.
 
 Dice por nombre qué falta y dónde se pone. Detecta, entre otras cosas, una clave privilegiada
 puesta por error donde va la publicable. La aplicación también se niega a usarla.

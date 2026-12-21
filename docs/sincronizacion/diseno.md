@@ -207,3 +207,55 @@ subida de lo pendiente, tercer aparato; copia más antigua que la nube).
 - **`redactado` y `original_sha256` los declara quien sube.** Una editora podría declarar una
   huella falsa para sus propios apuntes; lo único que consigue es que sus originales verdaderos se
   aparten en otros aparatos.
+
+## Segunda revisión independiente del 21-12-2026 (Fable): qué cambió
+
+El segundo dictamen encontró que tres correcciones de la primera vuelta habían roto el caso
+vecino, y que una no llegaba al camino real. Migración `20261222000001_segunda_revision_fable.sql`;
+pruebas en `supabase/pruebas/segunda-revision-fable.test.ts` (servidor),
+`supabase/pruebas/segunda-revision-motor.test.ts` (motor contra la pila) y
+`cliente/src/sinc/restaurar.test.ts` («Fable 2»).
+
+- **Reloj (N1, N10).** El servidor no admite un apunte fechado más de un día por delante de su
+  hora. El reloj de cada aparato no adopta una marca ajena más allá de ese margen, y cuando el
+  contador de un milisegundo se agota pasa al milisegundo siguiente en vez de fallar: ningún
+  apunte puede dejar un cuaderno sin poder escribirse. El gemelo de Python hace lo mismo. Un
+  aparato con la hora adelantada más de un día no sube sus apuntes hasta que la hora real la
+  alcance; se le dice, y lo de los demás aparatos sigue.
+- **Mis cuadernos (N2).** Las reglas de lectura parten de la pertenencia (cuadernos propios y
+  filas de `miembro`), no de todos los cuadernos del servidor. Medido en la pila local: leer tres
+  apuntes propios con 5.000 cuadernos ajenos, 3 ms (antes 479 ms).
+- **Redactar (N3, N8).** La malla en que está un apunte se deduce de su posición (¿de qué malla
+  es centro de celda?), no de su incertidumbre: una observación con 1.500 m de precisión de
+  origen se redacta a 1 km. Lo ya redactado solo pasa a una malla igual o más gruesa, también
+  sin campo de incertidumbre. Manda la política más estricta entre la que trae el apunte y la
+  fijada después. Una redacción que no cambia nada se rechaza.
+- **Contrastar con la nube (N4).** En cada ciclo el aparato pide lo que la nube declara de los
+  apuntes redactados (`declaraciones_redaccion`: identificador, huella del original y huella de
+  lo que hay arriba) y trae los que guarda en una versión que no es ninguna de las dos. Un
+  «original» compatible pero no acreditado se desplaza y queda apartado; uno incompatible no se
+  toca y se avisa. De paso, un aparato que bajó una redacción recibe la más gruesa si se
+  endureció después.
+- **Rescate (N5).** Si el lote de una copia falla, se parte por mitades: el tramo sano entra de
+  una vez y solo se llega al apunte suelto donde está el problema.
+- **Lo que entra (N6, parte de I5).** El servidor comprueba, además del tipo, que el sujeto sea
+  el de ese tipo, que la carga sea un objeto y que un identificador UUID versión 7 lleve el
+  mismo milisegundo que `registrado_en`.
+- **Celdas (N7).** `generalizar` parte de la escritura decimal del número (`String(valor)`), que
+  es la que viaja en el JSON.
+
+### Límites que quedan tras la segunda revisión
+
+- **Enmendar algo que no existe** sigue entrando en el servidor (depende del estado, que el
+  servidor no pliega). El aparato que lo baja informa de que ese aparato está atascado; no
+  afecta a los demás.
+- **Un apunte con reloj imposible que llegue por una copia** (el servidor ya no lo admite) se
+  conserva, pero corregirlo desde otro aparato falla a la vista: la corrección quedaría antes
+  que el alta. Lo demás se sigue pudiendo escribir y sincronizar.
+- **Un aparato con la hora más de un día adelantada** no sincroniza hasta que la hora real
+  alcance sus marcas. No hay reparación desde la aplicación.
+- **El coste local de la redacción tardía** con alcance «ninguna» (N11) se ha reducido (lo que ya
+  está a un grado se salta sin consultar), pero no está medido en un teléfono.
+- **Una copia `.zip` es entrada de confianza** en lo que la huella no cubre (sujeto, tipo, fecha
+  de registro): decisión 13 del acta. Lo que la nube conoce sí se contrasta (N4).
+

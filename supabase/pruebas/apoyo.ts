@@ -17,6 +17,7 @@ import { remotoSupabase } from '../../cliente/src/sinc/remoto.ts';
 import type { Local, Remoto } from '../../cliente/src/sinc/motor.ts';
 import { Almacen } from '../../nucleo/registro-ts/almacen.ts';
 import type { Escritor } from '../../nucleo/registro-ts/escritor.ts';
+import { Reloj } from '../../nucleo/registro-ts/hlc.ts';
 import { abrirSqliteNode } from '../../nucleo/registro-ts/sqlite-node.ts';
 import type { Suceso } from '../../nucleo/registro-ts/suceso.ts';
 
@@ -175,11 +176,16 @@ export async function aparato(cuaderno: string, dispositivo: string): Promise<Ap
     cursor: (d) => almacen.cursor(d),
     desde: (d, s, l) => almacen.desde(d, s, l),
     dispositivos: () => almacen.dispositivos(),
+    porRevisar: (d) => almacen.porRevisar(d),
     // Como el trabajador del teléfono: lo que baja adelanta el reloj del escritor (Fable, I4).
     anadir: async (s, o) => {
       const informe = await almacen.anadir(s, o);
-      const maximo = s.reduce<string | null>((m, x) => (m === null || x.hlc > m ? x.hlc : m), null);
-      if (escritor && maximo) escritor.reloj.recibir(maximo, Date.now());
+      const ahora = Date.now();
+      const maximo = s.reduce<string | null>(
+        (m, x) => (Reloj.adelantada(x.hlc, ahora) || (m !== null && x.hlc <= m) ? m : x.hlc),
+        null,
+      );
+      if (escritor && maximo) escritor.reloj.recibir(maximo, ahora);
       return informe;
     },
     filas: (t) => almacen.filas(t),

@@ -11,7 +11,15 @@ import random
 
 import pytest
 
-from nucleo.registro.hlc import ErrorHlc, MAX_CONTADOR, Marca, Reloj, analizar
+from nucleo.registro.hlc import (
+    ErrorHlc,
+    MARGEN_ADELANTO_MS,
+    MAX_CONTADOR,
+    MAX_FISICO,
+    Marca,
+    Reloj,
+    analizar,
+)
 
 
 def test_el_texto_ordena_como_la_marca() -> None:
@@ -127,10 +135,36 @@ def test_el_estado_persistido_evita_repetir_marcas_tras_un_reinicio() -> None:
     assert str(siguiente) > str(Marca(fisico, contador, "movil-pablo"))
 
 
-def test_desborde_del_contador_falla_a_la_vista() -> None:
+def test_desborde_del_contador_pasa_al_milisegundo_siguiente() -> None:
+    # Antes lanzaba. Un reloj parado en un milisegundo futuro (el de un apunte ajeno adoptado, o
+    # el propio tras una hora mal puesta) dejaba el aparato sin poder escribir para siempre
+    # (segunda revisión de Fable, N1). Ahora acarrea, y el orden se conserva.
     reloj = Reloj("d1", fisico_ms=9_000, contador=MAX_CONTADOR)
-    with pytest.raises(ErrorHlc, match="desbordado"):
+    ultima = Marca(9_000, MAX_CONTADOR, "d1")
+    siguiente = reloj.emitir(9_000)
+    assert (siguiente.fisico_ms, siguiente.contador) == (9_001, 0)
+    assert str(siguiente) > str(ultima)
+    assert str(reloj.emitir(9_000)) > str(siguiente)
+
+
+def test_el_ultimo_milisegundo_posible_sigue_fallando_a_la_vista() -> None:
+    reloj = Reloj("d1", fisico_ms=MAX_FISICO, contador=MAX_CONTADOR)
+    with pytest.raises(ErrorHlc, match="13 dígitos"):
         reloj.emitir(9_000)
+
+
+def test_no_adopta_una_marca_ajena_mas_de_un_dia_adelantada() -> None:
+    ahora = 1_800_000_000_000
+    reloj = Reloj("d1", fisico_ms=ahora - 5, contador=3)
+    marca = reloj.recibir(f"9999999999999-{MAX_CONTADOR:05d}-otro", ahora)
+    assert marca.fisico_ms == ahora
+    # El caso vecino: dentro del margen sí se adopta.
+    cerca = ahora + MARGEN_ADELANTO_MS
+    marca = reloj.recibir(f"{cerca:013d}-00007-otro", ahora)
+    assert (marca.fisico_ms, marca.contador) == (cerca, 8)
+    # Y justo en el borde del contador, acarrea en vez de romperse.
+    marca = reloj.recibir(f"{cerca:013d}-{MAX_CONTADOR:05d}-otro", ahora)
+    assert (marca.fisico_ms, marca.contador) == (cerca + 1, 0)
 
 
 def test_rechaza_dispositivo_con_guion_de_separacion_ambigua() -> None:

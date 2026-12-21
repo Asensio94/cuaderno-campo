@@ -73,7 +73,9 @@ Qué ocurre en el segundo caso: los apuntes de tus observaciones sensibles que b
 
 Si algo no cuadra, no se pierde ni se impone:
 
-- **Un «original» que la nube no reconoce** (otra huella, o una copia restaurada antes de vincular que no coincide con lo que dice la nube): se **aparta**. Se ve lo acreditado, la versión dudosa se guarda aparte con su motivo y la restauración te dice cuántos apuntes se apartaron. Lo apartado viaja en las copias que hagas después.
+- **Un «original» que la nube no reconoce** (otra huella): se **aparta**. Se ve lo acreditado, la versión dudosa se guarda aparte con su motivo y la restauración te dice cuántos apuntes se apartaron. Lo apartado viaja en las copias que hagas después.
+- **Una copia restaurada antes de vincular** no se puede contrastar hasta que el aparato sincroniza. En la primera sincronización, y en cada una después, el aparato pregunta a la nube por la huella de los originales de lo que subió redactado: lo que guardes en una versión compatible pero distinta del original se aparta y pasa a verse lo de la nube; lo que no sea ni compatible se deja como está y la pantalla de la nube te avisa. Restaurar después la copia del aparato que lo apuntó recupera el original.
+- **Un fichero de copia es entrada de confianza.** La huella de cada apunte cubre su contenido, no a qué pertenece ni cuándo se registró. Una copia modificada a mano puede colar esos cambios en lo que la nube no conoce. Restaura solo copias que hayas hecho tú.
 - **Un apunte dañado, o con otra versión de algo que ya tenías**: entra lo demás, y el mensaje final dice qué apunte y por qué. Solo se detiene un aparato desde el primer apunte que no se puede incorporar (por ejemplo, de un tipo que esta versión no conoce); lo anterior sí entra.
 
 El detalle técnico está en `docs/sincronizacion/diseno.md`, «Restaurar después de vincular».

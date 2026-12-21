@@ -32,6 +32,7 @@ los tipos desde el registro. Hay una prueba que compara las dos proyecciones fil
 
 from __future__ import annotations
 
+import time
 import json
 import sqlite3
 from datetime import datetime, timezone
@@ -41,7 +42,7 @@ from typing import Any, Iterable, Sequence
 from ..generadores.registro import RAIZ_NUCLEO, Clase, Registro, cargar
 from . import migraciones
 from .escritor import Escritor
-from .hlc import Reloj, analizar
+from .hlc import ANCHO_FISICO, MARGEN_ADELANTO_MS, Reloj, analizar
 from .pliegue import (
     TERMINO_ESTADO_VERIFICACION,
     Fila,
@@ -174,16 +175,29 @@ class Almacen:
             (dispositivo_id,),
         ).fetchone()
         if ultimo is None:
-            return Escritor(self.registro, cuaderno_id, dispositivo_id)
-        marca = analizar(ultimo["hlc"])
-        return Escritor(
-            self.registro,
-            cuaderno_id,
-            dispositivo_id,
-            seq=ultimo["seq"],
-            reloj=Reloj(dispositivo_id, marca.fisico_ms, marca.contador),
-            anterior_sha256=ultimo["carga_sha256"],
-        )
+            escritor = Escritor(self.registro, cuaderno_id, dispositivo_id)
+        else:
+            marca = analizar(ultimo["hlc"])
+            escritor = Escritor(
+                self.registro,
+                cuaderno_id,
+                dispositivo_id,
+                seq=ultimo["seq"],
+                reloj=Reloj(dispositivo_id, marca.fisico_ms, marca.contador),
+                anterior_sha256=ultimo["carga_sha256"],
+            )
+        # Como el gemelo de TypeScript: lo que se escriba va después de todo lo que este
+        # registro ya conoce (revisión de Fable, I4), salvo de las marcas más de un día por
+        # delante de este reloj, que no se adoptan (N1, N10).
+        ahora = int(time.time() * 1000)
+        tope = str(ahora + MARGEN_ADELANTO_MS).rjust(ANCHO_FISICO, "0")
+        maximo = self.cx.execute(
+            f"SELECT MAX(hlc) AS m FROM {self._fuente} WHERE substr(hlc, 1, {ANCHO_FISICO}) <= ?",
+            (tope,),
+        ).fetchone()
+        if maximo is not None and maximo["m"]:
+            escritor.reloj.recibir(maximo["m"], ahora)
+        return escritor
 
     def anadir(self, sucesos: Iterable[Suceso], *, verificar: bool = True) -> dict[str, Any]:
         """Ingesta: verifica, inserta lo nuevo y pone la proyección al día.

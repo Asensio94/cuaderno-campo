@@ -259,8 +259,16 @@ export async function leerCopia(fichero: Blob): Promise<CopiaLeida> {
   if (entradaApartados) {
     for (const linea of decodificador.decode(await entradaApartados.leer()).split('\n')) {
       if (!linea.trim()) continue;
-      const a = JSON.parse(linea) as Apartado;
-      if (typeof a.suceso_id === 'string' && typeof a.carga === 'string' && typeof a.carga_sha256 === 'string' && typeof a.motivo === 'string') apartados.push(a);
+      // Fichero opcional: una línea mala se salta, no impide leer la copia (N9).
+      let a: Apartado | null;
+      try {
+        a = JSON.parse(linea) as Apartado | null;
+      } catch {
+        continue;
+      }
+      if (a !== null && typeof a === 'object' && typeof a.suceso_id === 'string' && typeof a.carga === 'string' && typeof a.carga_sha256 === 'string' && typeof a.motivo === 'string') {
+        apartados.push({ suceso_id: a.suceso_id, carga: a.carga, carga_sha256: a.carga_sha256, motivo: a.motivo });
+      }
     }
   }
   return { manifiesto, sucesos, medios, apartados };

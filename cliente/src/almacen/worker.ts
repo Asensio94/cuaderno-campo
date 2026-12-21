@@ -20,6 +20,7 @@ import { AccessHandlePoolVFS } from 'wa-sqlite/src/examples/AccessHandlePoolVFS.
 
 import { Almacen } from '../../../nucleo/registro-ts/almacen.ts';
 import type { Escritor } from '../../../nucleo/registro-ts/escritor.ts';
+import { Reloj } from '../../../nucleo/registro-ts/hlc.ts';
 import { abrirWaSqlite } from '../../../nucleo/registro-ts/sqlite-wa.ts';
 import { conciliarRedaccion } from '../sinc/redaccion.ts';
 import type { Suceso } from '../../../nucleo/registro-ts/suceso.ts';
@@ -120,8 +121,13 @@ const METODOS: Record<string, (a: Almacen, args: readonly unknown[]) => Promise<
     // El escritor de este hilo vive mucho: lo que baja también tiene que adelantar su reloj, para
     // que lo que se escriba después vaya detrás (revisión de Fable, I4).
     if (escritor) {
-      const maximo = (sucesos as Suceso[]).reduce<string | null>((m, s) => (m === null || s.hlc > m ? s.hlc : m), null);
-      if (maximo) escritor.reloj.recibir(maximo, Date.now());
+      // Con tope: una marca más de un día por delante no se adopta ni tapa a las demás (N1).
+      const ahora = Date.now();
+      const maximo = (sucesos as Suceso[]).reduce<string | null>(
+        (m, s) => (Reloj.adelantada(s.hlc, ahora) || (m !== null && s.hlc <= m) ? m : s.hlc),
+        null,
+      );
+      if (maximo) escritor.reloj.recibir(maximo, ahora);
     }
     return informe;
   },
@@ -129,6 +135,7 @@ const METODOS: Record<string, (a: Almacen, args: readonly unknown[]) => Promise<
   proyeccion: (a) => a.proyeccion(),
   todos: (a) => a.todos(),
   apartados: (a) => a.apartados(),
+  porRevisar: (a, [declaraciones]) => a.porRevisar(declaraciones as { suceso_id: string; original_sha256: string; carga_sha256: string }[]),
   guardarApartados: (a, [lista]) => a.guardarApartados(lista as { suceso_id: string; carga: string; carga_sha256: string; motivo: string }[]),
   filas: (a, [tabla]) => a.filas(tabla as string),
   fila: (a, [tabla, clave]) => a.fila(tabla as string, clave as string),

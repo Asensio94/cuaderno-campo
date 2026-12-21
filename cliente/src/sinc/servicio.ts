@@ -58,6 +58,7 @@ const local: Local = {
   cursor: (d) => almacen.cursor(d),
   desde: (d, s, l) => almacen.desde(d, s, l),
   dispositivos: () => almacen.dispositivos(),
+  porRevisar: (d) => almacen.porRevisar(d),
   anadir: (s, o) => almacen.anadir(s, o),
   filas: (t) => almacen.filas(t),
   medio: (h) => leer(h),

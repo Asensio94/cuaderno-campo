@@ -20,7 +20,7 @@ import { CLASES_POR_NOMBRE, REGISTRO, TIPOS_POR_CLAVE } from '../generado/termin
 import type { CampoRegistro, ClaseRegistro } from '../generado/terminos.ts';
 import type { BaseDatos, FilaSql, Valor } from './base-datos.ts';
 import { Escritor } from './escritor.ts';
-import { Reloj, analizar } from './hlc.ts';
+import { ANCHO_FISICO, MARGEN_ADELANTO_MS, Reloj, analizar } from './hlc.ts';
 import { aplicar as aplicarMigraciones } from './migraciones.ts';
 import {
   TERMINO_ESTADO_VERIFICACION,
@@ -254,9 +254,15 @@ export class Almacen {
       : new Escritor(cuadernoId, dispositivoId);
     // Lo que se escriba aquí va después de todo lo que este aparato ya conoce, también de lo de
     // un aparato con el reloj adelantado: si no, una corrección hecha aquí perdería ante él
-    // (revisión de Fable, I4). Es la regla de recepción del reloj híbrido.
-    const maximo = await this.bd.una(`SELECT MAX(hlc) AS m FROM ${this.fuente}`);
-    if (maximo?.m) escritor.reloj.recibir(String(maximo.m), Date.now());
+    // (revisión de Fable, I4). Es la regla de recepción del reloj híbrido. Con tope: una marca
+    // más de un día por delante de este reloj no se adopta (N1), y tampoco tapa a las demás.
+    const ahora = Date.now();
+    const tope = String(ahora + MARGEN_ADELANTO_MS).padStart(ANCHO_FISICO, '0');
+    const maximo = await this.bd.una(
+      `SELECT MAX(hlc) AS m FROM ${this.fuente} WHERE substr(hlc, 1, ${ANCHO_FISICO}) <= ?`,
+      [tope],
+    );
+    if (maximo?.m) escritor.reloj.recibir(String(maximo.m), ahora);
     return escritor;
   }
 
@@ -332,6 +338,28 @@ export class Almacen {
   }
 
   /** Lo apartado para revisar (ver `Decision`). */
+  /** De lo que la nube declara de sus apuntes redactados, los que este almacén tiene en una
+   * versión que no es ni el original declarado ni lo que hay en la nube: candidatos a
+   * conciliar (segunda revisión de Fable, N4). Solo lee. */
+  async porRevisar(
+    declaraciones: readonly { suceso_id: string; original_sha256: string; carga_sha256: string }[],
+  ): Promise<string[]> {
+    const dudosos: string[] = [];
+    for (let i = 0; i < declaraciones.length; i += 500) {
+      const tanda = declaraciones.slice(i, i + 500);
+      const filas = await this.bd.todas(
+        `SELECT suceso_id, carga_sha256 FROM ${this.fuente} WHERE suceso_id IN (${tanda.map(() => '?').join(',')})`,
+        tanda.map((d) => d.suceso_id),
+      );
+      const aqui = new Map(filas.map((f) => [String(f.suceso_id), String(f.carga_sha256)]));
+      for (const d of tanda) {
+        const sha = aqui.get(d.suceso_id);
+        if (sha !== undefined && sha !== d.original_sha256 && sha !== d.carga_sha256) dudosos.push(d.suceso_id);
+      }
+    }
+    return dudosos;
+  }
+
   async apartados(): Promise<{ suceso_id: string; carga: string; carga_sha256: string; motivo: string }[]> {
     if (this.fuente === 'suceso') return [];
     return (await this.bd.todas('SELECT suceso_id, carga, carga_sha256, motivo FROM "cdc_apartado" ORDER BY guardado_en, suceso_id')).map(
@@ -343,8 +371,14 @@ export class Almacen {
    * cuadra con su huella. */
   async guardarApartados(lista: readonly { suceso_id: string; carga: string; carga_sha256: string; motivo: string }[]): Promise<number> {
     if (this.fuente === 'suceso' || !lista.length) return 0;
+    // Solo versiones de apuntes que este registro tiene, con su huella en regla y un motivo de
+    // tamaño razonable: lo demás no es «otra versión de algo» sino texto suelto (N9).
     const validos: (typeof lista)[number][] = [];
-    for (const a of lista) if ((await sha256Hex(a.carga)) === a.carga_sha256) validos.push(a);
+    for (const a of lista) {
+      if ((await sha256Hex(a.carga)) !== a.carga_sha256) continue;
+      if (!(await this.bd.una('SELECT 1 AS x FROM suceso WHERE suceso_id = ?', [a.suceso_id]))) continue;
+      validos.push({ ...a, motivo: a.motivo.slice(0, 500) });
+    }
     await this.bd.transaccion(() =>
       this.bd.correrMuchas(
         'INSERT OR IGNORE INTO "cdc_apartado" (suceso_id, carga, carga_sha256, motivo, guardado_en) VALUES (?, ?, ?, ?, ?)',
