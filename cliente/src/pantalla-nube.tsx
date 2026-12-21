@@ -179,7 +179,7 @@ function Entrar({ hacer, ocupado }: { hacer: Hacer; ocupado: boolean }) {
       {!pedido ? (
         <button
           type="button"
-          className="principal"
+          className="primario"
           disabled={ocupado || !/.+@.+\..+/.test(correo)}
           onClick={() => void hacer(async () => { await pedirCodigo(correo); setPedido(true); })}
         >
@@ -197,7 +197,7 @@ function Entrar({ hacer, ocupado }: { hacer: Hacer; ocupado: boolean }) {
             <span>Código</span>
             <input inputMode="numeric" autoComplete="one-time-code" value={codigo} onChange={(e) => setCodigo(e.target.value)} placeholder="00000000" maxLength={10} />
           </label>
-          <button type="button" className="principal" disabled={ocupado || codigo.replace(/\D/g, '').length < 8} onClick={() => void hacer(() => canjearCodigo(correo, codigo))}>
+          <button type="button" className="primario" disabled={ocupado || codigo.replace(/\D/g, '').length < 8} onClick={() => void hacer(() => canjearCodigo(correo, codigo))}>
             Entrar
           </button>
           <button type="button" className="enlace" disabled={ocupado} onClick={() => { setPedido(false); setCodigo(''); }}>
@@ -262,7 +262,7 @@ function Activar({ nombre, hacer, ocupado }: { nombre: string; hacer: Hacer; ocu
         <input type="checkbox" checked={visto} onChange={(e) => setVisto(e.target.checked)} />
         <span>He visto qué va a salir de este aparato</span>
       </label>
-      <button type="button" className="principal" disabled={ocupado || !visto} onClick={() => void hacer(() => nube.activar(nombre, alcance), 'Sincronización activada.')}>
+      <button type="button" className="primario" disabled={ocupado || !visto} onClick={() => void hacer(() => nube.activar(nombre, alcance), 'Sincronización activada.')}>
         Activar la sincronización
       </button>
     </Bloque>
@@ -301,7 +301,7 @@ function Vinculado({ sinc, hacer, ocupado, nombre }: { sinc: Estado; hacer: Hace
             {r.archivosOmitidos.length} archivo(s) no han subido: {r.archivosOmitidos[0].motivo}. Siguen en este aparato.
           </Aviso>
         )}
-        <button type="button" className="principal" disabled={ocupado || sinc.fase === 'en_curso'} onClick={() => void hacer(sincronizarAhora)}>
+        <button type="button" className="primario" disabled={ocupado || sinc.fase === 'en_curso'} onClick={() => void hacer(sincronizarAhora)}>
           Sincronizar ahora
         </button>
         {v.rol !== 'lector' && (

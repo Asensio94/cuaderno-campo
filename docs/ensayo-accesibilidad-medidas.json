@@ -1,0 +1,2344 @@
+{
+  "timestamp": "2026-12-21T10:19:33.981Z",
+  "url": "http://127.0.0.1:5181/cuaderno-campo/",
+  "screens": [
+    {
+      "id": "01-alta",
+      "label": "Alta (Abrir cuaderno)",
+      "mobile390": {
+        "scope": "body",
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "docOverflow": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "overflowPx": 0
+        },
+        "hojaOverflow": null,
+        "controlsTotal": 5,
+        "controlsMeeting48": 3,
+        "controlsMeeting44": 3,
+        "controlsBelow48": [
+          {
+            "tag": "button",
+            "selector": "main > form.alta > p.restaurar:nth-of-type(2) > button.enlace",
+            "text": "Restaurar una copia",
+            "accName": "Restaurar una copia",
+            "accSource": "text",
+            "placeholder": null,
+            "w": 136.5,
+            "h": 22.8,
+            "meets48": false,
+            "meets44": false,
+            "disabled": false,
+            "top": 220,
+            "bottom": 243,
+            "left": 181,
+            "right": 317,
+            "clippedRight": false
+          },
+          {
+            "tag": "button",
+            "selector": "main > form.alta > p.restaurar:nth-of-type(3) > button.enlace",
+            "text": "Traerlo de la nube",
+            "accName": "Traerlo de la nube",
+            "accSource": "text",
+            "placeholder": null,
+            "w": 124.1,
+            "h": 22.8,
+            "meets48": false,
+            "meets44": false,
+            "disabled": false,
+            "top": 256,
+            "bottom": 278,
+            "left": 182,
+            "right": 306,
+            "clippedRight": false
+          }
+        ],
+        "smallestControl": {
+          "tag": "button",
+          "selector": "main > form.alta > p.restaurar:nth-of-type(2) > button.enlace",
+          "text": "Restaurar una copia",
+          "accName": "Restaurar una copia",
+          "accSource": "text",
+          "placeholder": null,
+          "w": 136.5,
+          "h": 22.8,
+          "meets48": false,
+          "meets44": false,
+          "disabled": false,
+          "top": 220,
+          "bottom": 243,
+          "left": 181,
+          "right": 317,
+          "clippedRight": false
+        },
+        "controlsWithoutAccName": [],
+        "clippedControls": [],
+        "minContrast": {
+          "selector": "main > form.alta > h1.marca-titulo > i",
+          "text": "de campo",
+          "fg": "#ac4723",
+          "bg": "#faf9f2",
+          "opacity": 1,
+          "fontSize": 24,
+          "fontWeight": 400,
+          "isLarge": true,
+          "threshold": 3,
+          "ratio": 5.41,
+          "passes": true,
+          "disabled": false
+        },
+        "contrastFails": [],
+        "disabledContrastFailsCount": 0,
+        "h1Count": 1,
+        "headings": [
+          {
+            "tag": "h1",
+            "text": "Cuaderno de campo"
+          }
+        ],
+        "avisos": [],
+        "hojaInfo": null,
+        "visibleTextSample": "Cuaderno de campo\n\nObservaciones con posición, foto y hora. Sin cobertura.\n\n¿Ya tenías un cuaderno? Restaurar una copia\n\n¿Lo tienes en tu cuenta? Traerlo de la nube\n\nNombre del cuaderno\nObservador\nVa en recordedBy de cada observación y de él sale el identificador de este aparato. No se cambia después.\nAbrir cuaderno"
+      },
+      "tabOrder": {
+        "steps": 15,
+        "leakedOutsideHoja": false,
+        "withoutVisibleOutline": [],
+        "sample": [
+          {
+            "selector": "input",
+            "text": "Tu nombre",
+            "insideHoja": true,
+            "outlineStyle": "solid",
+            "outlineWidth": "2px",
+            "outlineColor": "rgb(172, 71, 35)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "button.primario",
+            "text": "Abrir cuaderno",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": true,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "button.enlace",
+            "text": "Restaurar una copia",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "button.enlace",
+            "text": "Traerlo de la nube",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "input",
+            "text": "Cuaderno del Pas",
+            "insideHoja": true,
+            "outlineStyle": "solid",
+            "outlineWidth": "2px",
+            "outlineColor": "rgb(172, 71, 35)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "input",
+            "text": "Tu nombre",
+            "insideHoja": true,
+            "outlineStyle": "solid",
+            "outlineWidth": "2px",
+            "outlineColor": "rgb(172, 71, 35)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "button.primario",
+            "text": "Abrir cuaderno",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": true,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "button.enlace",
+            "text": "Restaurar una copia",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "button.enlace",
+            "text": "Traerlo de la nube",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "input",
+            "text": "Cuaderno del Pas",
+            "insideHoja": true,
+            "outlineStyle": "solid",
+            "outlineWidth": "2px",
+            "outlineColor": "rgb(172, 71, 35)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "input",
+            "text": "Tu nombre",
+            "insideHoja": true,
+            "outlineStyle": "solid",
+            "outlineWidth": "2px",
+            "outlineColor": "rgb(172, 71, 35)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "button.primario",
+            "text": "Abrir cuaderno",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": true,
+            "matchesFocusVisible": true
+          }
+        ]
+      },
+      "textZoom200": {
+        "docOverflow": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "overflowPx": 0
+        },
+        "hojaOverflow": null,
+        "clippedControls": []
+      },
+      "pageZoom200": {
+        "docOverflow": {
+          "scrollWidth": 195,
+          "clientWidth": 195,
+          "overflowPx": 0
+        },
+        "hojaOverflow": null,
+        "clippedControls": []
+      },
+      "desktop1280": {
+        "docOverflow": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "overflowPx": 0
+        },
+        "hojaOverflow": null,
+        "controlsTotal": 5,
+        "controlsMeeting48": 3,
+        "minContrast": {
+          "selector": "main > form.alta > h1.marca-titulo > i",
+          "text": "de campo",
+          "fg": "#ac4723",
+          "bg": "#faf9f2",
+          "opacity": 1,
+          "fontSize": 24,
+          "fontWeight": 400,
+          "isLarge": true,
+          "threshold": 3,
+          "ratio": 5.41,
+          "passes": true,
+          "disabled": false
+        }
+      }
+    },
+    {
+      "id": "02-inicio",
+      "label": "Inicio",
+      "mobile390": {
+        "scope": "body",
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "docOverflow": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "overflowPx": 0
+        },
+        "hojaOverflow": null,
+        "controlsTotal": 24,
+        "controlsMeeting48": 23,
+        "controlsMeeting44": 23,
+        "controlsBelow48": [
+          {
+            "tag": "a",
+            "selector": "div > main > p.pie > a",
+            "text": "Diagnóstico del almacén",
+            "accName": "Diagnóstico del almacén",
+            "accSource": "text",
+            "placeholder": null,
+            "w": 142,
+            "h": 43.7,
+            "meets48": false,
+            "meets44": false,
+            "disabled": false,
+            "top": 1464,
+            "bottom": 1508,
+            "left": 16,
+            "right": 158,
+            "clippedRight": false
+          }
+        ],
+        "smallestControl": {
+          "tag": "a",
+          "selector": "div > main > p.pie > a",
+          "text": "Diagnóstico del almacén",
+          "accName": "Diagnóstico del almacén",
+          "accSource": "text",
+          "placeholder": null,
+          "w": 142,
+          "h": 43.7,
+          "meets48": false,
+          "meets44": false,
+          "disabled": false,
+          "top": 1464,
+          "bottom": 1508,
+          "left": 16,
+          "right": 158,
+          "clippedRight": false
+        },
+        "controlsWithoutAccName": [],
+        "clippedControls": [],
+        "minContrast": {
+          "selector": "div > main > div.aviso.flojo > div",
+          "text": "El navegador no garantiza el cuaderno: puede borra",
+          "fg": "#8a5d0c",
+          "bg": "#f7ecd5",
+          "opacity": 1,
+          "fontSize": 13.9,
+          "fontWeight": 400,
+          "isLarge": false,
+          "threshold": 4.5,
+          "ratio": 4.91,
+          "passes": true,
+          "disabled": false
+        },
+        "contrastFails": [],
+        "disabledContrastFailsCount": 0,
+        "h1Count": 1,
+        "headings": [
+          {
+            "tag": "h1",
+            "text": "Cuaderno Pas Auditoría"
+          },
+          {
+            "tag": "h2",
+            "text": "SALIDAS ANTERIORES"
+          },
+          {
+            "tag": "h2",
+            "text": "COPIA DE SEGURIDAD"
+          }
+        ],
+        "avisos": [
+          {
+            "text": "El navegador no garantiza el cuaderno: puede borrarlo si el teléfono se queda sin espacio. Instálalo en la pantalla de inicio.",
+            "role": "status",
+            "ariaLive": null
+          }
+        ],
+        "hojaInfo": null,
+        "visibleTextSample": "El navegador no garantiza el cuaderno: puede borrarlo si el teléfono se queda sin espacio. Instálalo en la pantalla de inicio.\n\nCUADERNO DE CAMPO\n\nCuaderno Pas Auditoría\n\nNaturalista Prueba · naturalista-prueba-fd1f46\n\nNueva salida\nEmpezar salida\nSERIES\n¿Qué he visto aquí, y cuándo?\nUn taxón, un radio y una ventana de tiempo\nMAPA\n¿Dónde he estado?\nSin cobertura, con el mapa metido en el aparato\nMODELOS Y FICHAS\nOír los audios y mirar las fotos aquí\nBirdNET+ V3.0, PlantCLEF y FungiTastic en el aparato, sin cobertura; y la ficha de cada especie\nCUENTA Y SINCRONIZACIÓN\nVerlo también en el ordenad"
+      },
+      "tabOrder": {
+        "steps": 18,
+        "leakedOutsideHoja": false,
+        "withoutVisibleOutline": [],
+        "sample": [
+          {
+            "selector": "input",
+            "text": "Dónde: Vega de Pas, río Pandillo…",
+            "insideHoja": true,
+            "outlineStyle": "solid",
+            "outlineWidth": "2px",
+            "outlineColor": "rgb(172, 71, 35)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "button.primario",
+            "text": "Empezar salida",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": true,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "button.tarjeta.series",
+            "text": "SERIES ¿Qué he visto aquí, y cuándo? Un taxón",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": true,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "button.tarjeta.series",
+            "text": "MAPA ¿Dónde he estado? Sin cobertura, con el ",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": true,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "button.tarjeta.series",
+            "text": "MODELOS Y FICHAS Oír los audios y mirar las f",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": true,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "button.tarjeta.series",
+            "text": "CUENTA Y SINCRONIZACIÓN Verlo también en el o",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": true,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "button.secundario",
+            "text": "Guardar copia",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "button.secundario",
+            "text": "Restaurar…",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "a",
+            "text": "Diagnóstico del almacén",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "a",
+            "text": "Terra Aperta: qué se sabe hoy de tus lugares ",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "a",
+            "text": "← Terra Aperta: todos los proyectos",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "a",
+            "text": "Sub Nocte",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          }
+        ]
+      },
+      "textZoom200": {
+        "docOverflow": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "overflowPx": 0
+        },
+        "hojaOverflow": null,
+        "clippedControls": []
+      },
+      "pageZoom200": {
+        "docOverflow": {
+          "scrollWidth": 195,
+          "clientWidth": 195,
+          "overflowPx": 0
+        },
+        "hojaOverflow": null,
+        "clippedControls": []
+      },
+      "desktop1280": {
+        "docOverflow": {
+          "scrollWidth": 1265,
+          "clientWidth": 1265,
+          "overflowPx": 0
+        },
+        "hojaOverflow": null,
+        "controlsTotal": 24,
+        "controlsMeeting48": 23,
+        "minContrast": {
+          "selector": "div > main > div.aviso.flojo > div",
+          "text": "El navegador no garantiza el cuaderno: puede borra",
+          "fg": "#8a5d0c",
+          "bg": "#f7ecd5",
+          "opacity": 1,
+          "fontSize": 13.9,
+          "fontWeight": 400,
+          "isLarge": false,
+          "threshold": 4.5,
+          "ratio": 4.91,
+          "passes": true,
+          "disabled": false
+        }
+      }
+    },
+    {
+      "id": "06-nube",
+      "label": "Cuenta y sincronización (PantallaNube)",
+      "mobile390": {
+        "scope": "hoja",
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "docOverflow": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "overflowPx": 0
+        },
+        "hojaOverflow": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "overflowPx": 0
+        },
+        "controlsTotal": 3,
+        "controlsMeeting48": 3,
+        "controlsMeeting44": 3,
+        "controlsBelow48": [],
+        "smallestControl": {
+          "tag": "button",
+          "selector": "main > div.hoja > header.hoja-cabecera > button.icono",
+          "text": "",
+          "accName": "Cerrar",
+          "accSource": "aria-label",
+          "placeholder": null,
+          "w": 48,
+          "h": 48,
+          "meets48": true,
+          "meets44": true,
+          "disabled": false,
+          "top": 10,
+          "bottom": 58,
+          "left": 330,
+          "right": 378,
+          "clippedRight": false
+        },
+        "controlsWithoutAccName": [],
+        "clippedControls": [],
+        "minContrast": {
+          "selector": "main > div.hoja > div.hoja-cuerpo > p.tenue:nth-of-type(1)",
+          "text": "Opcional. Sin cuenta el cuaderno funciona igual y ",
+          "fg": "#466a5f",
+          "bg": "#faf9f2",
+          "opacity": 1,
+          "fontSize": 16,
+          "fontWeight": 400,
+          "isLarge": false,
+          "threshold": 4.5,
+          "ratio": 5.71,
+          "passes": true,
+          "disabled": false
+        },
+        "contrastFails": [],
+        "disabledContrastFailsCount": 1,
+        "h1Count": 0,
+        "headings": [
+          {
+            "tag": "h2",
+            "text": "Cuenta y sincronización"
+          },
+          {
+            "tag": "h3",
+            "text": "Entrar"
+          }
+        ],
+        "avisos": [],
+        "hojaInfo": {
+          "role": "dialog",
+          "ariaModal": "true",
+          "ariaLabel": "Cuenta y sincronización"
+        },
+        "visibleTextSample": "Cuenta y sincronización\n\nOpcional. Sin cuenta el cuaderno funciona igual y nada sale de este aparato. Con ella, puedes ver y completar tus apuntes desde otro aparato y compartir un cuaderno con quien tú invites.\n\nEntrar\nTu correo\nPedir código de acceso\n\nQué se guarda, dónde, cuánto tiempo y cómo se borra: docs/privacidad/datos.md. La aplicación no dice si algo se puede comer: una foto es una hipótesis."
+      },
+      "tabOrder": {
+        "steps": 18,
+        "leakedOutsideHoja": false,
+        "withoutVisibleOutline": [],
+        "sample": [
+          {
+            "selector": "button.icono",
+            "text": "Cerrar",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "input",
+            "text": "nombre@ejemplo.org",
+            "insideHoja": true,
+            "outlineStyle": "solid",
+            "outlineWidth": "2px",
+            "outlineColor": "rgb(172, 71, 35)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "button.icono",
+            "text": "Cerrar",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "input",
+            "text": "nombre@ejemplo.org",
+            "insideHoja": true,
+            "outlineStyle": "solid",
+            "outlineWidth": "2px",
+            "outlineColor": "rgb(172, 71, 35)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "button.icono",
+            "text": "Cerrar",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "input",
+            "text": "nombre@ejemplo.org",
+            "insideHoja": true,
+            "outlineStyle": "solid",
+            "outlineWidth": "2px",
+            "outlineColor": "rgb(172, 71, 35)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "button.icono",
+            "text": "Cerrar",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "input",
+            "text": "nombre@ejemplo.org",
+            "insideHoja": true,
+            "outlineStyle": "solid",
+            "outlineWidth": "2px",
+            "outlineColor": "rgb(172, 71, 35)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "button.icono",
+            "text": "Cerrar",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "input",
+            "text": "nombre@ejemplo.org",
+            "insideHoja": true,
+            "outlineStyle": "solid",
+            "outlineWidth": "2px",
+            "outlineColor": "rgb(172, 71, 35)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "button.icono",
+            "text": "Cerrar",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "input",
+            "text": "nombre@ejemplo.org",
+            "insideHoja": true,
+            "outlineStyle": "solid",
+            "outlineWidth": "2px",
+            "outlineColor": "rgb(172, 71, 35)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          }
+        ]
+      },
+      "textZoom200": {
+        "docOverflow": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "overflowPx": 0
+        },
+        "hojaOverflow": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "overflowPx": 0
+        },
+        "clippedControls": []
+      },
+      "pageZoom200": {
+        "docOverflow": {
+          "scrollWidth": 195,
+          "clientWidth": 195,
+          "overflowPx": 0
+        },
+        "hojaOverflow": {
+          "scrollWidth": 195,
+          "clientWidth": 195,
+          "overflowPx": 0
+        },
+        "clippedControls": []
+      },
+      "desktop1280": {
+        "docOverflow": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "overflowPx": 0
+        },
+        "hojaOverflow": {
+          "scrollWidth": 544,
+          "clientWidth": 544,
+          "overflowPx": 0
+        },
+        "controlsTotal": 3,
+        "controlsMeeting48": 3,
+        "minContrast": {
+          "selector": "main > div.hoja > div.hoja-cuerpo > p.tenue:nth-of-type(1)",
+          "text": "Opcional. Sin cuenta el cuaderno funciona igual y ",
+          "fg": "#466a5f",
+          "bg": "#faf9f2",
+          "opacity": 1,
+          "fontSize": 16,
+          "fontWeight": 400,
+          "isLarge": false,
+          "threshold": 4.5,
+          "ratio": 5.71,
+          "passes": true,
+          "disabled": false
+        }
+      }
+    },
+    {
+      "id": "07-series",
+      "label": "Series (PantallaSeries)",
+      "mobile390": {
+        "scope": "hoja",
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "docOverflow": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "overflowPx": 0
+        },
+        "hojaOverflow": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "overflowPx": 0
+        },
+        "controlsTotal": 13,
+        "controlsMeeting48": 12,
+        "controlsMeeting44": 12,
+        "controlsBelow48": [
+          {
+            "tag": "button",
+            "selector": "div.hoja-cuerpo > div.campo:nth-of-type(2) > div.gps.mal > button.enlace",
+            "text": "Reintentar",
+            "accName": "Reintentar",
+            "accSource": "text",
+            "placeholder": null,
+            "w": 67.6,
+            "h": 21.6,
+            "meets48": false,
+            "meets44": false,
+            "disabled": false,
+            "top": 270,
+            "bottom": 291,
+            "left": 215,
+            "right": 283,
+            "clippedRight": false
+          }
+        ],
+        "smallestControl": {
+          "tag": "button",
+          "selector": "div.hoja-cuerpo > div.campo:nth-of-type(2) > div.gps.mal > button.enlace",
+          "text": "Reintentar",
+          "accName": "Reintentar",
+          "accSource": "text",
+          "placeholder": null,
+          "w": 67.6,
+          "h": 21.6,
+          "meets48": false,
+          "meets44": false,
+          "disabled": false,
+          "top": 270,
+          "bottom": 291,
+          "left": 215,
+          "right": 283,
+          "clippedRight": false
+        },
+        "controlsWithoutAccName": [],
+        "clippedControls": [],
+        "minContrast": {
+          "selector": "div.hoja-cuerpo > div.campo:nth-of-type(2) > div.gps.mal > button.enlace",
+          "text": "Reintentar",
+          "fg": "#ac4723",
+          "bg": "#f6e3e1",
+          "opacity": 1,
+          "fontSize": 14.4,
+          "fontWeight": 600,
+          "isLarge": false,
+          "threshold": 4.5,
+          "ratio": 4.62,
+          "passes": true,
+          "disabled": false
+        },
+        "contrastFails": [],
+        "disabledContrastFailsCount": 0,
+        "h1Count": 0,
+        "headings": [
+          {
+            "tag": "h2",
+            "text": "Series"
+          }
+        ],
+        "avisos": [],
+        "hojaInfo": {
+          "role": "dialog",
+          "ariaModal": "true",
+          "ariaLabel": "Series"
+        },
+        "visibleTextSample": "Series\nQué\nDónde\nAquí, según el GPS\nGPS: permiso denegado\nReintentar\nSin posición no hay centro. Elige un sitio de la lista: son los centros de las salidas ya escritas, y sirven para consultar en casa.\nRadio\n500 m\n2 km\n10 km\n50 km\nCuándo\nSiempre\n12 meses\n5 años\nQué cuenta\nDeterminaciones\nCualquier hipótesis\nSolo lo que has aceptado como determinación. Es la serie que se puede publicar.\n\nElige un taxón del árbol y un sitio."
+      },
+      "tabOrder": {
+        "steps": 18,
+        "leakedOutsideHoja": false,
+        "withoutVisibleOutline": [],
+        "sample": [
+          {
+            "selector": "button.icono",
+            "text": "Cerrar",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "input",
+            "text": "Qué es",
+            "insideHoja": true,
+            "outlineStyle": "solid",
+            "outlineWidth": "2px",
+            "outlineColor": "rgb(172, 71, 35)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "select",
+            "text": "Aquí, según el GPS",
+            "insideHoja": true,
+            "outlineStyle": "solid",
+            "outlineWidth": "2px",
+            "outlineColor": "rgb(172, 71, 35)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "button.enlace",
+            "text": "Reintentar",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "button",
+            "text": "500 m",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "button.activo",
+            "text": "2 km",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "button",
+            "text": "10 km",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "button",
+            "text": "50 km",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "button.activo",
+            "text": "Siempre",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "button",
+            "text": "12 meses",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "button",
+            "text": "5 años",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "button.activo",
+            "text": "Determinaciones",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          }
+        ]
+      },
+      "textZoom200": {
+        "docOverflow": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "overflowPx": 0
+        },
+        "hojaOverflow": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "overflowPx": 0
+        },
+        "clippedControls": []
+      },
+      "pageZoom200": {
+        "docOverflow": {
+          "scrollWidth": 195,
+          "clientWidth": 195,
+          "overflowPx": 0
+        },
+        "hojaOverflow": {
+          "scrollWidth": 195,
+          "clientWidth": 195,
+          "overflowPx": 0
+        },
+        "clippedControls": []
+      },
+      "desktop1280": {
+        "docOverflow": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "overflowPx": 0
+        },
+        "hojaOverflow": {
+          "scrollWidth": 544,
+          "clientWidth": 544,
+          "overflowPx": 0
+        },
+        "controlsTotal": 13,
+        "controlsMeeting48": 12,
+        "minContrast": {
+          "selector": "div.hoja-cuerpo > div.campo:nth-of-type(2) > div.gps.mal > button.enlace",
+          "text": "Reintentar",
+          "fg": "#ac4723",
+          "bg": "#f6e3e1",
+          "opacity": 1,
+          "fontSize": 14.4,
+          "fontWeight": 600,
+          "isLarge": false,
+          "threshold": 4.5,
+          "ratio": 4.62,
+          "passes": true,
+          "disabled": false
+        }
+      }
+    },
+    {
+      "id": "08-modelos",
+      "label": "Modelos y fichas (PantallaModelos)",
+      "mobile390": {
+        "scope": "hoja",
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "docOverflow": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "overflowPx": 0
+        },
+        "hojaOverflow": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "overflowPx": 0
+        },
+        "controlsTotal": 8,
+        "controlsMeeting48": 8,
+        "controlsMeeting44": 8,
+        "controlsBelow48": [],
+        "smallestControl": {
+          "tag": "button",
+          "selector": "main > div.hoja > header.hoja-cabecera > button.icono",
+          "text": "",
+          "accName": "Cerrar",
+          "accSource": "aria-label",
+          "placeholder": null,
+          "w": 48,
+          "h": 48,
+          "meets48": true,
+          "meets44": true,
+          "disabled": false,
+          "top": 10,
+          "bottom": 58,
+          "left": 330,
+          "right": 378,
+          "clippedRight": false
+        },
+        "controlsWithoutAccName": [],
+        "clippedControls": [],
+        "minContrast": {
+          "selector": "main > div.hoja > div.hoja-cuerpo > p.tenue:nth-of-type(1)",
+          "text": "Un modelo es un fichero, como un mapa: se mete una",
+          "fg": "#466a5f",
+          "bg": "#faf9f2",
+          "opacity": 1,
+          "fontSize": 16,
+          "fontWeight": 400,
+          "isLarge": false,
+          "threshold": 4.5,
+          "ratio": 5.71,
+          "passes": true,
+          "disabled": false
+        },
+        "contrastFails": [],
+        "disabledContrastFailsCount": 2,
+        "h1Count": 0,
+        "headings": [
+          {
+            "tag": "h2",
+            "text": "Modelos y fichas"
+          },
+          {
+            "tag": "h3",
+            "text": "Fichas de especie"
+          }
+        ],
+        "avisos": [],
+        "hojaInfo": {
+          "role": "dialog",
+          "ariaModal": "true",
+          "ariaLabel": "Modelos y fichas"
+        },
+        "visibleTextSample": "Modelos y fichas\n\nUn modelo es un fichero, como un mapa: se mete una vez, en casa, y a partir de ahí los audios se oyen y las fotos se miran sin cobertura. BirdNET+ V3.0 viene con la aplicación y se trae con un toque; los de imagen —PlantCLEF 2024 para plantas, FungiTastic para hongos— se preparan en el ordenador con datos/imagen/exportar.py, y pesan entre 100 y 400 MB según la precisión que se elija.\n\nBirdNET+ V3.0 · aves, anfibios, insectos y mamíferos por el sonido\n\n10.064 clases, con el filtro de qué especies cabe esperar en el sitio y la semana. Unos 75 MB: mejor con wifi. Apache 2.0, de "
+      },
+      "tabOrder": {
+        "steps": 18,
+        "leakedOutsideHoja": false,
+        "withoutVisibleOutline": [],
+        "sample": [
+          {
+            "selector": "button.icono",
+            "text": "Cerrar",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "button.primario",
+            "text": "Traer BirdNET+ V3.0",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": true,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "button.primario",
+            "text": "Meter un fichero .modelo",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": true,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "input",
+            "text": "https://…/birdnet-2.4.modelo",
+            "insideHoja": true,
+            "outlineStyle": "solid",
+            "outlineWidth": "2px",
+            "outlineColor": "rgb(172, 71, 35)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "button.primario",
+            "text": "Meter un fichero .fichas",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": true,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "input",
+            "text": "https://…/cuaderno.fichas",
+            "insideHoja": true,
+            "outlineStyle": "solid",
+            "outlineWidth": "2px",
+            "outlineColor": "rgb(172, 71, 35)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "button.icono",
+            "text": "Cerrar",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "button.primario",
+            "text": "Traer BirdNET+ V3.0",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": true,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "button.primario",
+            "text": "Meter un fichero .modelo",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": true,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "input",
+            "text": "https://…/birdnet-2.4.modelo",
+            "insideHoja": true,
+            "outlineStyle": "solid",
+            "outlineWidth": "2px",
+            "outlineColor": "rgb(172, 71, 35)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "button.primario",
+            "text": "Meter un fichero .fichas",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": true,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "input",
+            "text": "https://…/cuaderno.fichas",
+            "insideHoja": true,
+            "outlineStyle": "solid",
+            "outlineWidth": "2px",
+            "outlineColor": "rgb(172, 71, 35)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          }
+        ]
+      },
+      "textZoom200": {
+        "docOverflow": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "overflowPx": 0
+        },
+        "hojaOverflow": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "overflowPx": 0
+        },
+        "clippedControls": []
+      },
+      "pageZoom200": {
+        "docOverflow": {
+          "scrollWidth": 195,
+          "clientWidth": 195,
+          "overflowPx": 0
+        },
+        "hojaOverflow": {
+          "scrollWidth": 195,
+          "clientWidth": 195,
+          "overflowPx": 0
+        },
+        "clippedControls": []
+      },
+      "desktop1280": {
+        "docOverflow": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "overflowPx": 0
+        },
+        "hojaOverflow": {
+          "scrollWidth": 529,
+          "clientWidth": 529,
+          "overflowPx": 0
+        },
+        "controlsTotal": 8,
+        "controlsMeeting48": 8,
+        "minContrast": {
+          "selector": "main > div.hoja > div.hoja-cuerpo > p.tenue:nth-of-type(1)",
+          "text": "Un modelo es un fichero, como un mapa: se mete una",
+          "fg": "#466a5f",
+          "bg": "#faf9f2",
+          "opacity": 1,
+          "fontSize": 16,
+          "fontWeight": 400,
+          "isLarge": false,
+          "threshold": 4.5,
+          "ratio": 5.71,
+          "passes": true,
+          "disabled": false
+        }
+      }
+    },
+    {
+      "id": "05-observacion",
+      "label": "Nueva observación (HojaObservacion)",
+      "mobile390": {
+        "scope": "hoja",
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "docOverflow": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "overflowPx": 0
+        },
+        "hojaOverflow": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "overflowPx": 0
+        },
+        "controlsTotal": 40,
+        "controlsMeeting48": 40,
+        "controlsMeeting44": 40,
+        "controlsBelow48": [],
+        "smallestControl": {
+          "tag": "button",
+          "selector": "main > div.hoja:nth-of-type(4) > header.hoja-cabecera > button.icono",
+          "text": "",
+          "accName": "Cerrar",
+          "accSource": "aria-label",
+          "placeholder": null,
+          "w": 48,
+          "h": 48,
+          "meets48": true,
+          "meets44": true,
+          "disabled": false,
+          "top": 10,
+          "bottom": 58,
+          "left": 330,
+          "right": 378,
+          "clippedRight": false
+        },
+        "controlsWithoutAccName": [
+          {
+            "tag": "input",
+            "selector": "div.hoja-cuerpo > details.plegable > label:nth-of-type(4) > input",
+            "text": "",
+            "accName": "",
+            "accSource": "none",
+            "placeholder": null,
+            "w": 328.8,
+            "h": 52,
+            "meets48": true,
+            "meets44": true,
+            "disabled": false,
+            "top": 1501,
+            "bottom": 1553,
+            "left": 31,
+            "right": 359,
+            "clippedRight": false
+          },
+          {
+            "tag": "input",
+            "selector": "div.hoja-cuerpo > details.plegable > label:nth-of-type(5) > input",
+            "text": "",
+            "accName": "",
+            "accSource": "none",
+            "placeholder": null,
+            "w": 328.8,
+            "h": 52,
+            "meets48": true,
+            "meets44": true,
+            "disabled": false,
+            "top": 1594,
+            "bottom": 1646,
+            "left": 31,
+            "right": 359,
+            "clippedRight": false
+          },
+          {
+            "tag": "input",
+            "selector": "div.hoja-cuerpo > details.plegable > label:nth-of-type(6) > input",
+            "text": "",
+            "accName": "",
+            "accSource": "none",
+            "placeholder": null,
+            "w": 328.8,
+            "h": 52,
+            "meets48": true,
+            "meets44": true,
+            "disabled": false,
+            "top": 1688,
+            "bottom": 1740,
+            "left": 31,
+            "right": 359,
+            "clippedRight": false
+          },
+          {
+            "tag": "input",
+            "selector": "div.hoja-cuerpo > details.plegable > label:nth-of-type(7) > input",
+            "text": "",
+            "accName": "",
+            "accSource": "none",
+            "placeholder": null,
+            "w": 328.8,
+            "h": 52,
+            "meets48": true,
+            "meets44": true,
+            "disabled": false,
+            "top": 1782,
+            "bottom": 1834,
+            "left": 31,
+            "right": 359,
+            "clippedRight": false
+          },
+          {
+            "tag": "input",
+            "selector": "div.hoja-cuerpo > details.plegable > label:nth-of-type(8) > input",
+            "text": "",
+            "accName": "",
+            "accSource": "none",
+            "placeholder": null,
+            "w": 328.8,
+            "h": 52,
+            "meets48": true,
+            "meets44": true,
+            "disabled": false,
+            "top": 1898,
+            "bottom": 1950,
+            "left": 31,
+            "right": 359,
+            "clippedRight": false
+          },
+          {
+            "tag": "input",
+            "selector": "div.hoja-cuerpo > details.plegable > label:nth-of-type(9) > input",
+            "text": "",
+            "accName": "",
+            "accSource": "none",
+            "placeholder": null,
+            "w": 328.8,
+            "h": 52,
+            "meets48": true,
+            "meets44": true,
+            "disabled": false,
+            "top": 1992,
+            "bottom": 2044,
+            "left": 31,
+            "right": 359,
+            "clippedRight": false
+          }
+        ],
+        "clippedControls": [],
+        "minContrast": {
+          "selector": "div.hoja:nth-of-type(4) > div.hoja-cuerpo > div.gps.grande.bien:nth-of-type(1) > span.tenue",
+          "text": "hace 3 s",
+          "fg": "#466a5f",
+          "bg": "#e3f0e8",
+          "opacity": 1,
+          "fontSize": 14.4,
+          "fontWeight": 400,
+          "isLarge": false,
+          "threshold": 4.5,
+          "ratio": 5.13,
+          "passes": true,
+          "disabled": false
+        },
+        "contrastFails": [],
+        "disabledContrastFailsCount": 1,
+        "h1Count": 0,
+        "headings": [
+          {
+            "tag": "h2",
+            "text": "Observación"
+          }
+        ],
+        "avisos": [
+          {
+            "text": "El navegador no garantiza el cuaderno: puede borrarlo si el teléfono se queda sin espacio. Instálalo en la pantalla de inicio.",
+            "role": "status",
+            "ariaLive": null
+          }
+        ],
+        "hojaInfo": {
+          "role": "dialog",
+          "ariaModal": "true",
+          "ariaLabel": "Observación"
+        },
+        "visibleTextSample": "Observación\n±8 m\nhace 3 s\n43.15812, -3.78145\nQué es\nQué ves\nGrabar sonido\nCuántos\n−\n+\nFoto\nHongo\ncaracteres de campo\nPosición pública\nPública\nDifusa 1 km\nDifusa 10 km\nRetenida\nSolo afecta a la exportación y a la sincronización; aquí la coordenada se guarda tal cual. Para nidos de rapaces, orquídeas y lo que no deba salir con precisión.\nGuardar observación"
+      },
+      "tabOrder": {
+        "steps": 18,
+        "leakedOutsideHoja": false,
+        "withoutVisibleOutline": [],
+        "sample": [
+          {
+            "selector": "button.icono",
+            "text": "Cerrar",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "input",
+            "text": "Qué es",
+            "insideHoja": true,
+            "outlineStyle": "solid",
+            "outlineWidth": "2px",
+            "outlineColor": "rgb(172, 71, 35)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "textarea",
+            "text": "Bajo el puente, cantando…",
+            "insideHoja": true,
+            "outlineStyle": "solid",
+            "outlineWidth": "2px",
+            "outlineColor": "rgb(172, 71, 35)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "button.secundario",
+            "text": "Grabar sonido",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "input",
+            "text": "Cuántos",
+            "insideHoja": true,
+            "outlineStyle": "solid",
+            "outlineWidth": "2px",
+            "outlineColor": "rgb(172, 71, 35)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "button",
+            "text": "+",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "input",
+            "text": "",
+            "insideHoja": true,
+            "outlineStyle": "solid",
+            "outlineWidth": "2px",
+            "outlineColor": "rgb(172, 71, 35)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "summary",
+            "text": "Hongo caracteres de campo",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "button.activo",
+            "text": "Pública",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "button",
+            "text": "Difusa 1 km",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "button",
+            "text": "Difusa 10 km",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "button",
+            "text": "Retenida",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          }
+        ]
+      },
+      "textZoom200": {
+        "docOverflow": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "overflowPx": 0
+        },
+        "hojaOverflow": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "overflowPx": 0
+        },
+        "clippedControls": []
+      },
+      "pageZoom200": {
+        "docOverflow": {
+          "scrollWidth": 195,
+          "clientWidth": 195,
+          "overflowPx": 0
+        },
+        "hojaOverflow": {
+          "scrollWidth": 195,
+          "clientWidth": 195,
+          "overflowPx": 0
+        },
+        "clippedControls": []
+      },
+      "desktop1280": {
+        "docOverflow": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "overflowPx": 0
+        },
+        "hojaOverflow": {
+          "scrollWidth": 544,
+          "clientWidth": 544,
+          "overflowPx": 0
+        },
+        "controlsTotal": 40,
+        "controlsMeeting48": 40,
+        "minContrast": {
+          "selector": "div.hoja:nth-of-type(4) > div.hoja-cuerpo > div.gps.grande.bien:nth-of-type(1) > span.tenue",
+          "text": "hace 6 s",
+          "fg": "#466a5f",
+          "bg": "#e3f0e8",
+          "opacity": 1,
+          "fontSize": 14.4,
+          "fontWeight": 400,
+          "isLarge": false,
+          "threshold": 4.5,
+          "ratio": 5.13,
+          "passes": true,
+          "disabled": false
+        }
+      }
+    },
+    {
+      "id": "04-nota",
+      "label": "Nueva nota (HojaNota)",
+      "mobile390": {
+        "scope": "hoja",
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "docOverflow": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "overflowPx": 0
+        },
+        "hojaOverflow": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "overflowPx": 0
+        },
+        "controlsTotal": 3,
+        "controlsMeeting48": 3,
+        "controlsMeeting44": 3,
+        "controlsBelow48": [],
+        "smallestControl": {
+          "tag": "button",
+          "selector": "main > div.hoja:nth-of-type(3) > header.hoja-cabecera > button.icono",
+          "text": "",
+          "accName": "Cerrar",
+          "accSource": "aria-label",
+          "placeholder": null,
+          "w": 48,
+          "h": 48,
+          "meets48": true,
+          "meets44": true,
+          "disabled": false,
+          "top": 10,
+          "bottom": 58,
+          "left": 330,
+          "right": 378,
+          "clippedRight": false
+        },
+        "controlsWithoutAccName": [],
+        "clippedControls": [],
+        "minContrast": {
+          "selector": "div.hoja:nth-of-type(3) > div.hoja-cuerpo > label > small",
+          "text": "Una nota no exige posición: cuelga de la salida, q",
+          "fg": "#466a5f",
+          "bg": "#faf9f2",
+          "opacity": 1,
+          "fontSize": 13.1,
+          "fontWeight": 400,
+          "isLarge": false,
+          "threshold": 4.5,
+          "ratio": 5.71,
+          "passes": true,
+          "disabled": false
+        },
+        "contrastFails": [],
+        "disabledContrastFailsCount": 1,
+        "h1Count": 0,
+        "headings": [
+          {
+            "tag": "h2",
+            "text": "Nota"
+          }
+        ],
+        "avisos": [
+          {
+            "text": "El navegador no garantiza el cuaderno: puede borrarlo si el teléfono se queda sin espacio. Instálalo en la pantalla de inicio.",
+            "role": "status",
+            "ariaLive": null
+          }
+        ],
+        "hojaInfo": {
+          "role": "dialog",
+          "ariaModal": "true",
+          "ariaLabel": "Nota"
+        },
+        "visibleTextSample": "Nota\nTexto\nUna nota no exige posición: cuelga de la salida, que sí tiene lugar y fecha.\nGuardar nota"
+      },
+      "tabOrder": {
+        "steps": 18,
+        "leakedOutsideHoja": false,
+        "withoutVisibleOutline": [],
+        "sample": [
+          {
+            "selector": "button.icono",
+            "text": "Cerrar",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "textarea",
+            "text": "Sin arreglo bajo el hayedo. Dos mirlos cantan",
+            "insideHoja": true,
+            "outlineStyle": "solid",
+            "outlineWidth": "2px",
+            "outlineColor": "rgb(172, 71, 35)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "button.icono",
+            "text": "Cerrar",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "textarea",
+            "text": "Sin arreglo bajo el hayedo. Dos mirlos cantan",
+            "insideHoja": true,
+            "outlineStyle": "solid",
+            "outlineWidth": "2px",
+            "outlineColor": "rgb(172, 71, 35)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "button.icono",
+            "text": "Cerrar",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "textarea",
+            "text": "Sin arreglo bajo el hayedo. Dos mirlos cantan",
+            "insideHoja": true,
+            "outlineStyle": "solid",
+            "outlineWidth": "2px",
+            "outlineColor": "rgb(172, 71, 35)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "button.icono",
+            "text": "Cerrar",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "textarea",
+            "text": "Sin arreglo bajo el hayedo. Dos mirlos cantan",
+            "insideHoja": true,
+            "outlineStyle": "solid",
+            "outlineWidth": "2px",
+            "outlineColor": "rgb(172, 71, 35)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "button.icono",
+            "text": "Cerrar",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "textarea",
+            "text": "Sin arreglo bajo el hayedo. Dos mirlos cantan",
+            "insideHoja": true,
+            "outlineStyle": "solid",
+            "outlineWidth": "2px",
+            "outlineColor": "rgb(172, 71, 35)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "button.icono",
+            "text": "Cerrar",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "textarea",
+            "text": "Sin arreglo bajo el hayedo. Dos mirlos cantan",
+            "insideHoja": true,
+            "outlineStyle": "solid",
+            "outlineWidth": "2px",
+            "outlineColor": "rgb(172, 71, 35)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          }
+        ]
+      },
+      "textZoom200": {
+        "docOverflow": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "overflowPx": 0
+        },
+        "hojaOverflow": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "overflowPx": 0
+        },
+        "clippedControls": []
+      },
+      "pageZoom200": {
+        "docOverflow": {
+          "scrollWidth": 195,
+          "clientWidth": 195,
+          "overflowPx": 0
+        },
+        "hojaOverflow": {
+          "scrollWidth": 195,
+          "clientWidth": 195,
+          "overflowPx": 0
+        },
+        "clippedControls": []
+      },
+      "desktop1280": {
+        "docOverflow": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "overflowPx": 0
+        },
+        "hojaOverflow": {
+          "scrollWidth": 544,
+          "clientWidth": 544,
+          "overflowPx": 0
+        },
+        "controlsTotal": 3,
+        "controlsMeeting48": 3,
+        "minContrast": {
+          "selector": "div.hoja:nth-of-type(3) > div.hoja-cuerpo > label > small",
+          "text": "Una nota no exige posición: cuelga de la salida, q",
+          "fg": "#466a5f",
+          "bg": "#faf9f2",
+          "opacity": 1,
+          "fontSize": 13.1,
+          "fontWeight": 400,
+          "isLarge": false,
+          "threshold": 4.5,
+          "ratio": 5.71,
+          "passes": true,
+          "disabled": false
+        }
+      }
+    },
+    {
+      "id": "03-salida",
+      "label": "Salida abierta (PantallaSalida)",
+      "mobile390": {
+        "scope": "body",
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "docOverflow": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "overflowPx": 0
+        },
+        "hojaOverflow": null,
+        "controlsTotal": 6,
+        "controlsMeeting48": 6,
+        "controlsMeeting44": 6,
+        "controlsBelow48": [],
+        "smallestControl": {
+          "tag": "button",
+          "selector": "div > main > header.barra > button.icono:nth-of-type(1)",
+          "text": "",
+          "accName": "Volver",
+          "accSource": "aria-label",
+          "placeholder": null,
+          "w": 48,
+          "h": 48,
+          "meets48": true,
+          "meets44": true,
+          "disabled": false,
+          "top": 126,
+          "bottom": 174,
+          "left": 8,
+          "right": 56,
+          "clippedRight": false
+        },
+        "controlsWithoutAccName": [],
+        "clippedControls": [],
+        "minContrast": {
+          "selector": "div > main > div.aviso.flojo:nth-of-type(1) > div",
+          "text": "El navegador no garantiza el cuaderno: puede borra",
+          "fg": "#8a5d0c",
+          "bg": "#f7ecd5",
+          "opacity": 1,
+          "fontSize": 13.9,
+          "fontWeight": 400,
+          "isLarge": false,
+          "threshold": 4.5,
+          "ratio": 4.91,
+          "passes": true,
+          "disabled": false
+        },
+        "contrastFails": [],
+        "disabledContrastFailsCount": 0,
+        "h1Count": 1,
+        "headings": [
+          {
+            "tag": "h1",
+            "text": "Vega de Pas, río Pandillo"
+          }
+        ],
+        "avisos": [
+          {
+            "text": "El navegador no garantiza el cuaderno: puede borrarlo si el teléfono se queda sin espacio. Instálalo en la pantalla de inicio.",
+            "role": "status",
+            "ariaLive": null
+          }
+        ],
+        "hojaInfo": null,
+        "visibleTextSample": "El navegador no garantiza el cuaderno: puede borrarlo si el teléfono se queda sin espacio. Instálalo en la pantalla de inicio.\nVega de Pas, río Pandillo\nLunes, 21 de diciembre\n±8 m\nhace 13 s\n11:20\nNOTA\n\nCielo cubierto, ligera brisa del norte.\n\n11:20\nPetirrojo cantando en avellano junto al río\n43.15812, -3.78145 · ±8 m\nCerrar salida\nNota\nObservación"
+      },
+      "tabOrder": {
+        "steps": 15,
+        "leakedOutsideHoja": false,
+        "withoutVisibleOutline": [],
+        "sample": [
+          {
+            "selector": "button.icono",
+            "text": "Volver",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "button.icono",
+            "text": "Ver en el mapa",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "button.entrada-boton",
+            "text": "11:20 Petirrojo cantando en avellano junto al",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "button.fantasma.cerrar-salida",
+            "text": "Cerrar salida",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "button.secundario",
+            "text": "Nota",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "button.primario",
+            "text": "Observación",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": true,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "button.icono",
+            "text": "Volver",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "button.icono",
+            "text": "Ver en el mapa",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "button.entrada-boton",
+            "text": "11:20 Petirrojo cantando en avellano junto al",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "button.fantasma.cerrar-salida",
+            "text": "Cerrar salida",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "button.secundario",
+            "text": "Nota",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": false,
+            "matchesFocusVisible": true
+          },
+          {
+            "selector": "button.primario",
+            "text": "Observación",
+            "insideHoja": true,
+            "outlineStyle": "auto",
+            "outlineWidth": "1px",
+            "outlineColor": "rgb(16, 16, 16)",
+            "hasOutline": true,
+            "hasBoxShadow": true,
+            "matchesFocusVisible": true
+          }
+        ]
+      },
+      "textZoom200": {
+        "docOverflow": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "overflowPx": 0
+        },
+        "hojaOverflow": null,
+        "clippedControls": []
+      },
+      "pageZoom200": {
+        "docOverflow": {
+          "scrollWidth": 195,
+          "clientWidth": 195,
+          "overflowPx": 0
+        },
+        "hojaOverflow": null,
+        "clippedControls": []
+      },
+      "desktop1280": {
+        "docOverflow": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "overflowPx": 0
+        },
+        "hojaOverflow": null,
+        "controlsTotal": 6,
+        "controlsMeeting48": 6,
+        "minContrast": {
+          "selector": "div > main > div.aviso.flojo:nth-of-type(1) > div",
+          "text": "El navegador no garantiza el cuaderno: puede borra",
+          "fg": "#8a5d0c",
+          "bg": "#f7ecd5",
+          "opacity": 1,
+          "fontSize": 13.9,
+          "fontWeight": 400,
+          "isLarge": false,
+          "threshold": 4.5,
+          "ratio": 4.91,
+          "passes": true,
+          "disabled": false
+        }
+      }
+    }
+  ],
+  "darkModeCheck": {
+    "screen": "02-inicio",
+    "minContrast": {
+      "selector": "main > button.tarjeta.series:nth-of-type(1) > span.tarjeta-texto > span.etiqueta:nth-of-type(1)",
+      "text": "SERIES",
+      "fg": "#a3b8ae",
+      "bg": "#1c2e27",
+      "opacity": 1,
+      "fontSize": 11.5,
+      "fontWeight": 700,
+      "isLarge": false,
+      "threshold": 4.5,
+      "ratio": 6.82,
+      "passes": true,
+      "disabled": false
+    },
+    "contrastFails": []
+  },
+  "escapeKeyCheck": {
+    "screen": "06-nube",
+    "closedByEscape": true
+  },
+  "gpsDeniedMessage": {
+    "gpsText": "GPS: permiso denegado Reintentar",
+    "ayudaText": "Sin posición no se guarda una observación: la incertidumbre de la coordenada es obligatoria y no se inventa. Si no llega el arreglo, apunta una nota.",
+    "saveDisabled": true,
+    "afterGrantWithoutReload": "±8 m hace 0 s"
+  },
+  "consoleErrors": [],
+  "pageErrors": []
+}

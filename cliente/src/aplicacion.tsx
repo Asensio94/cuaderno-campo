@@ -1343,6 +1343,7 @@ function HojaObservacion({
     <Hoja
       titulo="Observación"
       cerrar={cancelar}
+      sinGuardar={eleccion !== null || comentario.trim() !== '' || cuantos !== null || foto !== null || sonido !== null || Object.keys(caracteres).length > 0}
       pie={
         <>
           {error !== null && <Aviso tono="mal">{error}</Aviso>}
@@ -1437,6 +1438,7 @@ function HojaNota({
     <Hoja
       titulo="Nota"
       cerrar={cancelar}
+      sinGuardar={cuerpo.trim() !== ''}
       pie={
         <button
           type="button"

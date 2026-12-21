@@ -47,9 +47,35 @@ function motivoDe(error: GeolocationPositionError): string {
   return error.message;
 }
 
+// Volver a pedir la posición sin recargar: después de conceder el permiso en los ajustes, o tras
+// un error. Lo dispara el botón «Reintentar» del chip, y solo si el navegador avisa, el cambio
+// de permiso (relevo-gemini/E, G-E-03).
+const reintentos = new Set<() => void>();
+export function reintentarGps(): void {
+  for (const r of reintentos) r();
+}
+
 export function useGps(encendido: boolean): EstadoGps {
   const [estado, setEstado] = useState<EstadoGps>({ clase: 'apagado' });
   const ultima = useRef<Posicion | null>(null);
+  const [intento, setIntento] = useState(0);
+
+  useEffect(() => {
+    const otra = () => setIntento((n) => n + 1);
+    reintentos.add(otra);
+    let permiso: PermissionStatus | null = null;
+    void navigator.permissions?.query({ name: 'geolocation' }).then(
+      (p) => {
+        permiso = p;
+        p.addEventListener('change', otra);
+      },
+      () => undefined,
+    );
+    return () => {
+      reintentos.delete(otra);
+      permiso?.removeEventListener('change', otra);
+    };
+  }, []);
 
   useEffect(() => {
     if (!encendido) {
@@ -91,7 +117,7 @@ export function useGps(encendido: boolean): EstadoGps {
       OPCIONES,
     );
     return () => navigator.geolocation.clearWatch(vigilante);
-  }, [encendido]);
+  }, [encendido, intento]);
 
   return estado;
 }

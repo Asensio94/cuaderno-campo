@@ -83,7 +83,7 @@ export function PantallaModelos({ cerrar }: { cerrar: () => void }) {
             </p>
             <button
               type="button"
-              className="principal"
+              className="primario"
               disabled={trabajando !== null}
               onClick={() => void conFallo('descargar', () => descargar(urlBirdnetV3(), contar))}
             >
@@ -147,7 +147,7 @@ export function PantallaModelos({ cerrar }: { cerrar: () => void }) {
       />
       <button
         type="button"
-        className="principal"
+        className="primario"
         disabled={trabajando !== null}
         onClick={() => entrada.current?.click()}
       >
@@ -230,7 +230,7 @@ export function PantallaModelos({ cerrar }: { cerrar: () => void }) {
       />
       <button
         type="button"
-        className="principal"
+        className="primario"
         disabled={trabajando !== null}
         onClick={() => entradaFichas.current?.click()}
       >
