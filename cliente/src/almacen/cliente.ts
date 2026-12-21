@@ -83,7 +83,9 @@ export function conectar(nombre: string): AlmacenRemoto {
   // y la que ya estaba lo suelta: deja acabar lo que tenía encolado, cierra su trabajador (eso
   // libera los ficheros) y lo dice en pantalla. Manda la última que se abre, que es la que la
   // persona tiene delante.
-  const canal = typeof BroadcastChannel === 'function' ? new BroadcastChannel(`cdc-almacen-${nombre}`) : null;
+  // Solo en una página: fuera de ella (las pruebas en Node) no hay otra pestaña a la que pedir nada.
+  const enPagina = typeof document !== 'undefined';
+  const canal = enPagina && typeof BroadcastChannel === 'function' ? new BroadcastChannel(`cdc-almacen-${nombre}`) : null;
   let cedido = false;
   const avisos = new Set<() => void>();
   const MOTIVO_CEDIDO = 'el cuaderno se ha abierto en otra pestaña o ventana';
@@ -112,9 +114,11 @@ export function conectar(nombre: string): AlmacenRemoto {
   });
 
   // Una página que el navegador precarga sin enseñarla no le quita el cuaderno a la que sí se ve.
-  const precargando = (document as Document & { prerendering?: boolean }).prerendering === true;
-  if (precargando) document.addEventListener('prerenderingchange', pedirRelevo, { once: true });
-  else pedirRelevo();
+  if (enPagina) {
+    const precargando = (document as Document & { prerendering?: boolean }).prerendering === true;
+    if (precargando) document.addEventListener('prerenderingchange', pedirRelevo, { once: true });
+    else pedirRelevo();
+  }
 
   function llamarYa<T>(metodo: string, ...args: unknown[]): Promise<T> {
     const id = siguienteId++;
