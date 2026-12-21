@@ -1,0 +1,87 @@
+{
+  "anaEmail": "ana.mxx2soik@prueba.invalid",
+  "bertaEmail": "berta.mxx2soik@prueba.invalid",
+  "anaConsoleErrors": [],
+  "anaPageErrors": [],
+  "bertaConsoleErrors": [],
+  "bertaPageErrors": [],
+  "steps": [
+    {
+      "step": 1,
+      "who": "ana",
+      "note": "Invita a berta.mxx2soik@prueba.invalid como editor",
+      "shot": "paso-01-ana-invita.png",
+      "snippet": "Cuenta y sincronización\n\nOpcional. Sin cuenta el cuaderno funciona igual y nada sale de este aparato. Con ella, puedes ver y completar tus apuntes desde otro aparato y compartir un cuaderno con quien tú invites.\n\nInvitación creada. La otra persona la verá al entrar con ese correo.\nTu cuenta\n\nHas entrado como ana.mxx2soik@prueba.invalid.\n\nCerrar sesión\n«Cuaderno Pas Compartido» en la nube\n\nEs tuyo. Al día · 21 dic 2026, 10:31\n\nÚltima vez: 3 subidos, 0 bajados, 0 archivos.\n\nSincronizar ahora\nQué sale de este aparato\nFotos y audios, sin sus metadatos (posición de la cámara, modelo de teléfono)\nLa posición exacta de las observaciones que no has marcado como sensibles. Las sensibles suben siempre difuminadas.\nEl recorrido GPS de las salidas\n\nUn cambio de alcance vale para lo que suba a partir de ahora; lo ya subido no se retira solo.\n\nDejar de sincronizar en este aparato\nCompartir\n\nSolo tú invitas y solo tú retiras el acceso. Quien lee, ve el cuaderno; quien edita, además añade apuntes con su nombre. La invitación vale para ese correo y caduca en siete días.\n\nberta.mxx2soik@prueba.invalid\nInvitación pendiente (editar) · caduca 28 dic 2026, 10:31\nAnular\nInvitar a\nPodrá\nSolo ver\nVer y edi"
+    },
+    {
+      "step": 2,
+      "who": "berta",
+      "note": "Ve la invitación pendiente en Cuenta y sincronización",
+      "shot": "paso-02a-berta-invitacion.png",
+      "snippet": "Cuenta y sincronización\n\nOpcional. Sin cuenta el cuaderno funciona igual y nada sale de este aparato. Con ella, puedes ver y completar tus apuntes desde otro aparato y compartir un cuaderno con quien tú invites.\n\nTu cuenta\n\nHas entrado como berta.mxx2soik@prueba.invalid.\n\nCerrar sesión\nSincronizar «Cuaderno propio de Berta»\n\nAhora mismo este cuaderno está solo en este aparato. Si lo activas, se guarda también en tu cuenta, privado: nadie más lo ve salvo que tú lo compartas.\n\nSaldrían de aquí 1 apuntes del registro.\n\nQué sale de este aparato\nFotos y audios, sin sus metadatos (posición de la cámara, modelo de teléfono)\nLa posición exacta de las observaciones que no has marcado como sensibles. Las sensibles suben siempre difuminadas.\nEl recorrido GPS de las salidas\n\nNunca salen: los metadatos de las fotos, los modelos, los mapas, las fichas y las cachés. Nada se publica: esto no manda observaciones a ningún portal.\n\nHe visto qué va a salir de este aparato\nActivar la sincronización\nCuadernos en tu cuenta\nTe invitan a un cuaderno (ver y editar)\nCaduca 28 dic 2026, 10:31. Aceptar no baja nada a este aparato.\nAceptar\nBorrar la cuenta\nQuiero borrar mi cuenta\n\nQué se guarda, dónde, cuánto t"
+    },
+    {
+      "step": 2,
+      "who": "berta",
+      "note": "Acepta invitación (aparece sin recargar: true)",
+      "shot": "paso-02b-berta-aceptada.png",
+      "snippet": "Cuenta y sincronización\n\nOpcional. Sin cuenta el cuaderno funciona igual y nada sale de este aparato. Con ella, puedes ver y completar tus apuntes desde otro aparato y compartir un cuaderno con quien tú invites.\n\nInvitación aceptada.\nTu cuenta\n\nHas entrado como berta.mxx2soik@prueba.invalid.\n\nCerrar sesión\nSincronizar «Cuaderno propio de Berta»\n\nAhora mismo este cuaderno está solo en este aparato. Si lo activas, se guarda también en tu cuenta, privado: nadie más lo ve salvo que tú lo compartas.\n\nSaldrían de aquí 1 apuntes del registro.\n\nQué sale de este aparato\nFotos y audios, sin sus metadatos (posición de la cámara, modelo de teléfono)\nLa posición exacta de las observaciones que no has marcado como sensibles. Las sensibles suben siempre difuminadas.\nEl recorrido GPS de las salidas\n\nNunca salen: los metadatos de las fotos, los modelos, los mapas, las fichas y las cachés. Nada se publica: esto no manda observaciones a ningún portal.\n\nHe visto qué va a salir de este aparato\nActivar la sincronización\nCuadernos en tu cuenta\nCuaderno Pas Compartido\npuedes editar\nAbrir en este aparato\nSalir\nBorrar la cuenta\nQuiero borrar mi cuenta\n\nQué se guarda, dónde, cuánto tiempo y cómo se borra: do"
+    },
+    {
+      "step": 3,
+      "who": "berta",
+      "note": "Abre cuaderno compartido y consulta los apuntes de Ana directamente en la salida abierta (ve nota de Ana=true)",
+      "shot": "paso-03-berta-consulta.png",
+      "snippet": "El navegador no garantiza el cuaderno: puede borrarlo si el teléfono se queda sin espacio. Instálalo en la pantalla de inicio.\nSalida\nLunes, 21 de diciembre\nGPS: permiso denegado\n10:31\nNOTA\n\nNota inicial de Ana en el Pas.\n\nCerrar salida\nNota\nObservación"
+    },
+    {
+      "step": 4,
+      "who": "berta",
+      "note": "Añade nota como editora y sincroniza",
+      "shot": "paso-04a-berta-edita.png",
+      "snippet": "Cuenta y sincronización\n\nOpcional. Sin cuenta el cuaderno funciona igual y nada sale de este aparato. Con ella, puedes ver y completar tus apuntes desde otro aparato y compartir un cuaderno con quien tú invites.\n\nTu cuenta\n\nHas entrado como berta.mxx2soik@prueba.invalid.\n\nCerrar sesión\n«Cuaderno Pas Compartido» en la nube\n\nCompartido contigo: puedes editar. Al día · 21 dic 2026, 10:32\n\nÚltima vez: 1 subidos, 0 bajados, 0 archivos.\n\nSincronizar ahora\nQué sale de este aparato\nFotos y audios, sin sus metadatos (posición de la cámara, modelo de teléfono)\nLa posición exacta de las observaciones que no has marcado como sensibles. Las sensibles suben siempre difuminadas.\nEl recorrido GPS de las salidas\n\nUn cambio de alcance vale para lo que suba a partir de ahora; lo ya subido no se retira solo.\n\nDejar de sincronizar en este aparato\nBorrar la cuenta\nQuiero borrar mi cuenta\nCuadernos en este aparato\n\nCada uno tiene su propio almacén; cambiar de cuaderno recarga la aplicación.\n\nEl cuaderno de este aparato\nAbrir\nCuaderno Pas Compartido\ntraído de la nube\nABIERTO\n\nQué se guarda, dónde, cuánto tiempo y cómo se borra: docs/privacidad/datos.md. La aplicación no dice si algo se puede comer: una fo"
+    },
+    {
+      "step": 4,
+      "who": "ana",
+      "note": "Recibe apunte de Berta (visible: true)",
+      "shot": "paso-04b-ana-recibe.png",
+      "snippet": "El navegador no garantiza el cuaderno: puede borrarlo si el teléfono se queda sin espacio. Instálalo en la pantalla de inicio.\nSalida\nLunes, 21 de diciembre\nGPS: permiso denegado\n10:32\nNOTA\n\nApunte de Berta como editora.\n\n10:31\nNOTA\n\nNota inicial de Ana en el Pas.\n\nCerrar salida\nNota\nObservación"
+    },
+    {
+      "step": 5,
+      "who": "ana",
+      "note": "Baja el papel de Berta a solo lectura (muestra 'Solo lectura' sin recargar: true)",
+      "shot": "paso-05-ana-baja-rol.png",
+      "snippet": "Cuenta y sincronización\n\nOpcional. Sin cuenta el cuaderno funciona igual y nada sale de este aparato. Con ella, puedes ver y completar tus apuntes desde otro aparato y compartir un cuaderno con quien tú invites.\n\nTu cuenta\n\nHas entrado como ana.mxx2soik@prueba.invalid.\n\nCerrar sesión\n«Cuaderno Pas Compartido» en la nube\n\nEs tuyo. Al día · 21 dic 2026, 10:32\n\nSincronizar ahora\nQué sale de este aparato\nFotos y audios, sin sus metadatos (posición de la cámara, modelo de teléfono)\nLa posición exacta de las observaciones que no has marcado como sensibles. Las sensibles suben siempre difuminadas.\nEl recorrido GPS de las salidas\n\nUn cambio de alcance vale para lo que suba a partir de ahora; lo ya subido no se retira solo.\n\nDejar de sincronizar en este aparato\nCompartir\n\nSolo tú invitas y solo tú retiras el acceso. Quien lee, ve el cuaderno; quien edita, además añade apuntes con su nombre. La invitación vale para ese correo y caduca en siete días.\n\nberta.mxx2soik@prueba.invalid\nSolo lectura · desde 21 dic 2026, 10:32\nDejar editar\nRetirar acceso\nInvitar a\nPodrá\nSolo ver\nVer y editar\nInvitar\nEliminar de la nube\n\nBorra de la nube el cuaderno, sus fotos y sus audios, para ti y para quien lo co"
+    },
+    {
+      "step": 6,
+      "who": "berta",
+      "note": "Intenta modificar siendo lectora (papel previo en UI contiene 'Solo lectura': true, guardó local: true) y sincroniza",
+      "shot": "paso-06-berta-lectora-intenta.png",
+      "snippet": "Cuenta y sincronización\n\nOpcional. Sin cuenta el cuaderno funciona igual y nada sale de este aparato. Con ella, puedes ver y completar tus apuntes desde otro aparato y compartir un cuaderno con quien tú invites.\n\nTu cuenta\n\nHas entrado como berta.mxx2soik@prueba.invalid.\n\nCerrar sesión\n«Cuaderno Pas Compartido» en la nube\n\nCompartido contigo: solo lectura. Al día · 21 dic 2026, 10:32\n\nSincronizar ahora\nDejar de sincronizar en este aparato\nBorrar la cuenta\nQuiero borrar mi cuenta\nCuadernos en este aparato\n\nCada uno tiene su propio almacén; cambiar de cuaderno recarga la aplicación.\n\nEl cuaderno de este aparato\nAbrir\nCuaderno Pas Compartido\ntraído de la nube\nABIERTO\n\nQué se guarda, dónde, cuánto tiempo y cómo se borra: docs/privacidad/datos.md. La aplicación no dice si algo se puede comer: una foto es una hipótesis."
+    },
+    {
+      "step": 7,
+      "who": "ana",
+      "note": "Retira el acceso a Berta",
+      "shot": "paso-07-ana-retira.png",
+      "snippet": "Cuenta y sincronización\n\nOpcional. Sin cuenta el cuaderno funciona igual y nada sale de este aparato. Con ella, puedes ver y completar tus apuntes desde otro aparato y compartir un cuaderno con quien tú invites.\n\nberta.mxx2soik@prueba.invalid ya no tiene acceso. Lo que bajó antes a su aparato, lo conserva.\nTu cuenta\n\nHas entrado como ana.mxx2soik@prueba.invalid.\n\nCerrar sesión\n«Cuaderno Pas Compartido» en la nube\n\nEs tuyo. Al día · 21 dic 2026, 10:32\n\nSincronizar ahora\nQué sale de este aparato\nFotos y audios, sin sus metadatos (posición de la cámara, modelo de teléfono)\nLa posición exacta de las observaciones que no has marcado como sensibles. Las sensibles suben siempre difuminadas.\nEl recorrido GPS de las salidas\n\nUn cambio de alcance vale para lo que suba a partir de ahora; lo ya subido no se retira solo.\n\nDejar de sincronizar en este aparato\nCompartir\n\nSolo tú invitas y solo tú retiras el acceso. Quien lee, ve el cuaderno; quien edita, además añade apuntes con su nombre. La invitación vale para ese correo y caduca en siete días.\n\nInvitar a\nPodrá\nSolo ver\nVer y editar\nInvitar\nEliminar de la nube\n\nBorra de la nube el cuaderno, sus fotos y sus audios, para ti y para quien lo compa"
+    },
+    {
+      "step": 8,
+      "who": "berta",
+      "note": "Estado en Cuenta y sincronización tras perder acceso",
+      "shot": "paso-08a-berta-sin-acceso-nube.png",
+      "snippet": "Cuenta y sincronización\n\nOpcional. Sin cuenta el cuaderno funciona igual y nada sale de este aparato. Con ella, puedes ver y completar tus apuntes desde otro aparato y compartir un cuaderno con quien tú invites.\n\nTu cuenta\n\nHas entrado como berta.mxx2soik@prueba.invalid.\n\nCerrar sesión\n«Cuaderno Pas Compartido» en la nube\n\nCompartido contigo: solo lectura. Ya no tienes acceso a este cuaderno en la nube. Lo que hay en este aparato se queda.\n\nSincronizar ahora\nDejar de sincronizar en este aparato\nBorrar la cuenta\nQuiero borrar mi cuenta\nCuadernos en este aparato\n\nCada uno tiene su propio almacén; cambiar de cuaderno recarga la aplicación.\n\nEl cuaderno de este aparato\nAbrir\nCuaderno Pas Compartido\ntraído de la nube\nABIERTO\n\nQué se guarda, dónde, cuánto tiempo y cómo se borra: docs/privacidad/datos.md. La aplicación no dice si algo se puede comer: una foto es una hipótesis."
+    },
+    {
+      "step": 8,
+      "who": "berta",
+      "note": "Copia local tras retirada (Ana=true, editora=true, pendiente=true)",
+      "shot": "paso-08b-berta-copia-local.png",
+      "snippet": "El navegador no garantiza el cuaderno: puede borrarlo si el teléfono se queda sin espacio. Instálalo en la pantalla de inicio.\nSalida\nLunes, 21 de diciembre\nGPS: permiso denegado\n10:32\nNOTA\n\nIntento de edición de Berta ya como lectora.\n\n10:32\nNOTA\n\nApunte de Berta como editora.\n\n10:31\nNOTA\n\nNota inicial de Ana en el Pas.\n\nCerrar salida\nNota\nObservación"
+    }
+  ]
+}
