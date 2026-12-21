@@ -1,4 +1,5 @@
-const A = require(process.argv[2]), D = require(process.argv[3]);
+const path = require('node:path');
+const A = require(path.resolve(process.argv[2])), D = require(path.resolve(process.argv[3]));
 const modos = (s) => Object.keys(s).filter((k) => s[k] && typeof s[k] === 'object' && 'docOverflow' in s[k]);
 const fila = (s, m) => { const x = s[m]; if (!x) return '-'; return `desb ${x.docOverflow?.overflowPx ?? 0}${x.hojaOverflow ? '/' + (x.hojaOverflow.overflowPx ?? 0) : ''} · <48 ${x.controlsBelow48?.length ?? '?'} · recort ${x.clippedControls?.length ?? '?'} · contr ${x.minContrast?.ratio ?? x.minContrast?.contrast ?? '?'}`; };
 for (const sa of A.screens) {
