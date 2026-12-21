@@ -118,6 +118,26 @@ function sanearJpeg(b: Uint8Array): Saneado {
       i = fin;
       continue;
     }
+    if (marcador === 0xe0) {
+      // APP0. De JFIF se salva la cabecera de 16 bytes (versión, unidades y densidad), sin la
+      // miniatura que puede llevar detrás; la extensión JFXX (otra miniatura) y cualquier otro
+      // APP0 se quitan (relevo-gemini/C, G-C-02).
+      const esJfif = largo >= 7 && b[i + 4] === 0x4a && b[i + 5] === 0x46 && b[i + 6] === 0x49 && b[i + 7] === 0x46 && b[i + 8] === 0x00;
+      if (esJfif && largo <= 16) {
+        // Sin sitio para una miniatura: tal cual.
+        trozos.push(b.subarray(i, fin));
+      } else if (esJfif) {
+        const cabecera = new Uint8Array(b.subarray(i, i + 18));
+        cabecera[2] = 0x00;
+        cabecera[3] = 0x10;
+        cabecera[16] = 0;
+        cabecera[17] = 0;
+        trozos.push(cabecera);
+        if (largo !== 16 || b[i + 16] !== 0 || b[i + 17] !== 0) quitados += 1;
+      } else quitados += 1;
+      i = fin;
+      continue;
+    }
     const esApp = marcador >= 0xe1 && marcador <= 0xef;
     const esIcc = marcador === 0xe2 && texto(b, i + 4, 11) === 'ICC_PROFILE';
     const esComentario = marcador === 0xfe;

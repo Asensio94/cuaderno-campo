@@ -44,7 +44,9 @@ export async function guardar(blob: Blob): Promise<Guardado> {
   const datos = await blob.arrayBuffer();
   const hash = await sha256(datos);
   const dir = await carpeta();
-  if (!(await existe(dir, hash))) await escribirAtomico(dir, hash, datos);
+  // Uno que ya está pero no cuadra (truncado por un cierre a media escritura donde no hay
+  // `move`) se reescribe: el blob que llega es la copia buena.
+  if ((await leer(hash)) === null) await escribirAtomico(dir, hash, datos);
   return { hash, bytes: datos.byteLength, formato: blob.type || 'application/octet-stream' };
 }
 
@@ -77,16 +79,7 @@ async function escribirAtomico(
   else await dir.removeEntry(`${hash}.parcial`).catch(() => {});
 }
 
-async function existe(dir: FileSystemDirectoryHandle, nombre: string): Promise<boolean> {
-  try {
-    await dir.getFileHandle(nombre);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-export async function leer(hash: string): Promise<File | null> {
+async function leerSinComprobar(hash: string): Promise<File | null> {
   try {
     const dir = await carpeta();
     return await (await dir.getFileHandle(hash)).getFile();
@@ -95,9 +88,18 @@ export async function leer(hash: string): Promise<File | null> {
   }
 }
 
+/** El medio, solo si su contenido es el que dice su nombre. Un fichero dañado se trata como
+ * ausente: así la copia lo cuenta como faltante, la subida no manda basura con un hash que no
+ * es el suyo y volver a adjuntar la foto lo repara (relevo-gemini/C, G-C-01). */
+export async function leer(hash: string): Promise<File | null> {
+  const fichero = await leerSinComprobar(hash);
+  if (!fichero) return null;
+  return (await sha256(await fichero.arrayBuffer())) === hash ? fichero : null;
+}
+
 /** URL de objeto para pintar el medio. Quien la pide es responsable de revocarla. */
 export async function urlDe(hash: string): Promise<string | null> {
-  const fichero = await leer(hash);
+  const fichero = await leerSinComprobar(hash);
   return fichero === null ? null : URL.createObjectURL(fichero);
 }
 
