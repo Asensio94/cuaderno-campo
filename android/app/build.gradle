@@ -1,0 +1,58 @@
+// La aplicación Android del Cuaderno de campo: una actividad web de confianza (Trusted Web
+// Activity) que abre la aplicación publicada a pantalla completa, con el motor de Chrome. No lleva
+// código propio de la aplicación: lo que corre es la web de GitHub Pages, y se actualiza al
+// publicar. Ver android/README.md.
+plugins {
+    id 'com.android.application'
+}
+
+def origen = 'https://asensio94.github.io'
+def ruta = '/cuaderno-campo/'
+
+android {
+    namespace 'io.github.asensio94.cuadernocampo'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'io.github.asensio94.cuadernocampo'
+        minSdk 24
+        targetSdk 35
+        versionCode((System.getenv('VERSION_CODE') ?: '1') as int)
+        versionName System.getenv('VERSION_NAME') ?: '1.0'
+        manifestPlaceholders = [
+            origen: origen,
+            host  : origen.replace('https://', ''),
+            inicio: origen + ruta,
+        ]
+        resValue 'string', 'asset_statements', """[{"relation":["delegate_permission/common.handle_all_urls"],"target":{"namespace":"web","site":"${origen}"}}]"""
+    }
+
+    // La clave de firma llega por variables de entorno (secretos del repositorio en GitHub
+    // Actions). Sin ella se firma con la de depuración: instalable, pero Android no confía en
+    // ella para quitar la barra de direcciones.
+    signingConfigs {
+        if (System.getenv('FIRMA_ALMACEN')) {
+            publicacion {
+                storeFile file(System.getenv('FIRMA_ALMACEN'))
+                storePassword System.getenv('FIRMA_CLAVE')
+                keyAlias System.getenv('FIRMA_ALIAS')
+                keyPassword System.getenv('FIRMA_CLAVE')
+                storeType 'pkcs12'
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig System.getenv('FIRMA_ALMACEN') ? signingConfigs.publicacion : signingConfigs.debug
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0'
+}

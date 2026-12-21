@@ -1,0 +1,66 @@
+# Construye la aplicacion Android (android/): una actividad web de confianza que abre la web
+# publicada. En cada empujon a una rama que toque android/ se construye y se guarda el .apk como
+# artefacto; en principal, ademas, se publica en la version «app-android» para descargarlo desde
+# el telefono.
+name: Android
+
+on:
+  push:
+    paths: ['android/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      # El ejecutor de Ubuntu ya trae el Android SDK (ANDROID_HOME).
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      # La clave de firma vive en los secretos del repositorio; sin ellos se firma con la de
+      # depuracion (instalable, pero con barra de direcciones).
+      - name: Clave de firma
+        env:
+          ALMACEN_B64: ${{ secrets.ANDROID_FIRMA_ALMACEN_B64 }}
+        run: |
+          if [ -n "$ALMACEN_B64" ]; then
+            echo "$ALMACEN_B64" | base64 -d > "$RUNNER_TEMP/firma.p12"
+            echo "FIRMA_ALMACEN=$RUNNER_TEMP/firma.p12" >> "$GITHUB_ENV"
+          fi
+      - name: Construir
+        working-directory: android
+        env:
+          FIRMA_CLAVE: ${{ secrets.ANDROID_FIRMA_CLAVE }}
+          FIRMA_ALIAS: ${{ secrets.ANDROID_FIRMA_ALIAS }}
+          VERSION_CODE: ${{ github.run_number }}
+          VERSION_NAME: 1.0.${{ github.run_number }}
+        run: gradle --no-daemon assembleRelease
+      - name: Huella de la firma
+        run: |
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          set -o pipefail
+          APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
+          "$APKSIGNER" verify --verbose --print-certs "$APK" | tee firma.txt
+          grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" firma.txt
+          cp "$APK" cuaderno-campo.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cuaderno-campo-apk
+          path: |
+            cuaderno-campo.apk
+            firma.txt
+      - name: Publicar en la version app-android
+        if: github.ref == 'refs/heads/principal' && env.FIRMA_ALMACEN != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view app-android >/dev/null 2>&1 || gh release create app-android --title "App Android" --notes "La aplicacion Android del Cuaderno de campo. Se instala abriendo el .apk en el telefono."
+          gh release upload app-android cuaderno-campo.apk --clobber
