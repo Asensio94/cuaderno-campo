@@ -155,6 +155,9 @@ export class Navegador {
         '--no-default-browser-check',
         '--use-fake-ui-for-media-stream',
         '--use-fake-device-for-media-stream',
+        // Los toques del banco son `click()` sin gesto de persona: sin esto, el navegador no deja
+        // sonar un audio que en el teléfono suena al tocar.
+        '--autoplay-policy=no-user-gesture-required',
         ...(this.audio ? [`--use-file-for-fake-audio-capture=${this.audio.replace(/\//g, '\\')}`] : []),
         `--remote-debugging-port=${this.puerto}`,
         `--user-data-dir=${this.perfil}`,

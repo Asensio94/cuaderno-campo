@@ -205,3 +205,12 @@ test('V3.0: la tabla de etiquetas tiene una fila por salida del modelo y clase p
   assert.equal(tabla.get('Erithacus rubecula_European Robin')?.gbifKey, 2492462);
   assert.equal(tabla.get('Astur gentilis_Eurasian Goshawk')?.nombreAceptado, 'Accipiter gentilis');
 });
+
+test('fragmentoDe: lee la ventana que `analizar` deja escrita, y nada de lo que no la lleva', async () => {
+  const { fragmentoDe } = await import('./logica.ts');
+  assert.deepEqual(fragmentoDe('BirdNET 2.4: máximo en la ventana 3–6 s de 4 ventanas de 3 s; sin filtro'), { inicio: 3, fin: 6 });
+  assert.deepEqual(fragmentoDe('máximo en la ventana 1.5–4.5 s de 2 ventanas'), { inicio: 1.5, fin: 4.5 });
+  assert.equal(fragmentoDe('Anillo estriado y carne que enrojece'), null);
+  assert.equal(fragmentoDe(undefined), null);
+  assert.equal(fragmentoDe('ventana 6–3 s'), null);
+});

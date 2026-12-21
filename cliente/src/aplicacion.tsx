@@ -81,6 +81,7 @@ import {
 } from './piezas.tsx';
 import type { Eleccion } from './piezas.tsx';
 import { PanelBirdnet } from './birdnet/panel.tsx';
+import { fragmentoDe } from './birdnet/logica.ts';
 import { PantallaNube, resumenSinc, useEstadoSinc } from './pantalla-nube.tsx';
 import { alRecibir, arrancar as arrancarSinc, avisarDeCambio, traerOriginal } from './sinc/servicio.ts';
 import { configuracion as configuracionNube, vinculo as vinculoNube } from './sinc/sesion.ts';
@@ -167,6 +168,48 @@ function Sonido({ hash }: { hash: string }) {
   );
 }
 
+/** Oír solo el trozo de un audio que apoya una predicción: del segundo `inicio` al `fin`, y se
+ * para. El audio es el original, sin recortar ni tocar; aquí solo se mueve la aguja. */
+function Fragmento({ hash, inicio, fin }: { hash: string; inicio: number; fin: number }) {
+  const { url } = useMedio(hash);
+  const audio = useRef<HTMLAudioElement>(null);
+  const [sonando, setSonando] = useState(false);
+  if (!url) return null;
+  const tramo = `${String(inicio).replace('.', ',')}–${String(fin).replace('.', ',')} s`;
+  return (
+    <>
+      <button
+        type="button"
+        className="secundario compacto"
+        onClick={() => {
+          const a = audio.current;
+          if (!a) return;
+          if (sonando) return a.pause();
+          a.currentTime = inicio;
+          void a.play().catch(() => setSonando(false));
+        }}
+      >
+        <Icono n={sonando ? 'parar' : 'micro'} tam={18} />
+        {sonando ? `Parar · ${tramo}` : `Oír el fragmento ${tramo}`}
+      </button>
+      <audio
+        ref={audio}
+        src={url}
+        preload="auto"
+        onPlay={() => setSonando(true)}
+        onPause={() => setSonando(false)}
+        onEnded={() => setSonando(false)}
+        onTimeUpdate={(e) => {
+          if (e.currentTarget.currentTime >= fin) e.currentTarget.pause();
+        }}
+      />
+    </>
+  );
+}
+
+/** «Cinclus cinclus_Mirlo acuático», como etiqueta BirdNET, dicho para leer. */
+const legible = (etiqueta: string) => etiqueta.replace('_', ' · ');
+
 /** Las hipótesis de una observación, de modelos y de personas: proponer con la guía y el motivo,
  * aceptar, descartar diciendo por qué, y el historial de quién hizo qué y cuándo. Nada se borra:
  * rectificar es descartar una y proponer otra. La confianza del modelo se muestra tal cual
@@ -245,15 +288,20 @@ function Hipotesis({
             {o.identificaciones.map((i) => {
               const propuesta = i.motivoPropuesta ?? (i.estado === 'rejected' ? undefined : i.observaciones);
               const descarte = [...i.actos].reverse().find((a) => a.acto === 'rechazada');
+              const sonido = i.medioId ? o.medios.find((m) => m.id === i.medioId && m.tipo === 'Sound') : undefined;
+              const fragmento = sonido ? fragmentoDe(i.observaciones ?? i.motivoPropuesta) : null;
+              const otras = (i.topK ?? []).filter((k) => k.etiqueta !== i.literal);
+              const yaPropuestas = new Set(o.identificaciones.map((x) => x.literal));
               return (
                 <li key={i.id} className={`hipotesis-fila ${i.estado}`}>
                   <div className="hipotesis-texto">
                     <span className="hipotesis-nombre">
                       <strong>
                         {i.calificador && `${i.calificador} `}
-                        <i>{nombreDe(i)}</i>
+                        <i>{legible(nombreDe(i))}</i>
                       </strong>
                       {i.estado === 'accepted' && <span className="etiqueta bien">Determinación</span>}
+                      {i.modeloVersion && <span className="etiqueta">Predicción de modelo</span>}
                       {i.estado === 'unverified' && <span className="etiqueta">Sin aceptar</span>}
                       {i.estado === 'rejected' && <span className="etiqueta mal">Descartada</span>}
                     </span>
@@ -263,7 +311,52 @@ function Hipotesis({
                       {i.fecha ? ` · ${cuando(i.fecha)}` : ''}
                     </span>
                     {i.referencia && <span className="hipotesis-guia">{i.referencia}</span>}
-                    {propuesta && <span className="hipotesis-motivo">«{propuesta}»</span>}
+                    {propuesta &&
+                      (i.modeloVersion ? (
+                        // Lo que dice un modelo de sí mismo es un dato técnico, no la razón de una persona.
+                        <span className="tenue apunte">{propuesta}</span>
+                      ) : (
+                        <span className="hipotesis-motivo">«{propuesta}»</span>
+                      ))}
+                    {sonido && fragmento && i.estado !== 'rejected' && (
+                      <span className="hipotesis-fragmento">
+                        <Fragmento hash={sonido.hash} inicio={fragmento.inicio} fin={fragmento.fin} />
+                      </span>
+                    )}
+                    {otras.length > 0 && i.estado !== 'rejected' && (
+                      <div className="alternativas">
+                        <span className="tenue apunte">Lo que el modelo puso detrás:</span>
+                        <ul>
+                          {otras.map((k) => (
+                            <li key={k.etiqueta}>
+                              <span>
+                                <i>{legible(k.etiqueta)}</i> <span className="tenue">{porcentaje(k.confianza)}</span>
+                              </span>
+                              {!yaPropuestas.has(k.etiqueta) && !o.retractada && (
+                                <button
+                                  type="button"
+                                  className="secundario compacto"
+                                  disabled={ocupado}
+                                  aria-label={`Proponer ${legible(k.etiqueta)}`}
+                                  onClick={() =>
+                                    correr(
+                                      proponerIdentificacion(observador, {
+                                        ocurrenciaId: o.id,
+                                        nombre: k.etiqueta,
+                                        observaciones: `Alternativa de ${i.por} ${i.modeloVersion ?? ''} con ${porcentaje(k.confianza)}`,
+                                        aceptar: false,
+                                      }),
+                                    )
+                                  }
+                                >
+                                  Proponer
+                                </button>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
                     {i.estado === 'rejected' && (
                       <span className="tenue apunte">
                         Descartada{descarte ? ` el ${cuando(descarte.cuando)}` : ''}

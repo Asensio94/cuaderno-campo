@@ -74,7 +74,8 @@ export function PanelBirdnet({
         {paquete === null && (
           <p className="tenue">
             Para oír los audios aquí hace falta el modelo, un fichero de 75 MB que se trae una
-            vez, con red, desde la hoja de modelos; luego funciona sin cobertura.
+            vez, con red, desde la hoja de modelos; luego funciona sin cobertura. La observación ya
+            está guardada con su audio: se puede identificar a mano ahora, o con el modelo más tarde.
           </p>
         )}
         {paquete === null && (

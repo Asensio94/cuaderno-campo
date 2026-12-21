@@ -2521,3 +2521,25 @@ button.corregir-donde {
     max-width: 76rem;
   }
 }
+
+/* --- Predicción de modelo: su fragmento y lo que puso detrás ------------------------------ */
+.hipotesis-fragmento {
+  display: flex;
+}
+.hipotesis-fragmento audio {
+  display: none;
+}
+.alternativas ul {
+  margin: 0.2rem 0 0;
+  gap: 0;
+}
+.alternativas li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  min-height: 44px;
+  padding: 0.15rem 0;
+  border-top: 1px solid var(--linea);
+  font-size: 0.95rem;
+}
