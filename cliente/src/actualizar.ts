@@ -41,6 +41,14 @@ export function arrancarActualizaciones(): void {
   aplicar = registerSW({
     immediate: true,
     onNeedRefresh: () => poner('nueva_lista'),
+    // Sin esto, `registerSW` recarga **todas** las pestañas cuando la versión nueva toma el
+    // control, y la que llega antes se queda el almacén (que es exclusivo): visto en el ensayo,
+    // la pestaña en la que se pulsó «Actualizar ahora» acababa en «El cuaderno no abre» y la de
+    // fondo con el cuaderno. Recarga solo la que lo pidió; las demás se enteran y esperan.
+    onNeedReload: () => {
+      if (aplicandoAqui) window.location.reload();
+      else poner('cambiada_en_otra_pestana');
+    },
     onRegisteredSW: (_url, registro) => {
       if (!registro) return;
       // Buscar versión nueva al volver a la aplicación, si hay red. Barato: una petición de sw.js.
