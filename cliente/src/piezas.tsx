@@ -11,6 +11,8 @@ import { useEffect, useRef, useState } from 'react';
 import { edadSegundos, reintentarGps } from './gps.ts';
 import { apilar, reservar } from './pila-hojas.ts';
 import type { EstadoGps } from './gps.ts';
+import { SENSIBILIDADES } from './campo.ts';
+import type { Sensibilidad } from './campo.ts';
 import { asegurarTaxones, buscarTaxones } from './taxones.ts';
 import type { Taxon } from './taxones.ts';
 
@@ -20,6 +22,7 @@ const TRAZOS = {
   camara: 'M4 8h3l2-3h6l2 3h3v11H4z M12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z',
   pluma: 'M20 4c-6 0-11 4-13 10l-3 6 6-3c6-2 10-7 10-13z M4 20l7-7',
   mas: 'M12 5v14M5 12h14',
+  menos: 'M5 12h14',
   cerrar: 'M6 6l12 12M18 6L6 18',
   atras: 'M15 5l-7 7 7 7',
   flecha: 'M9 5l7 7-7 7',
@@ -32,6 +35,7 @@ const TRAZOS = {
   candado: 'M6 11h12v9H6z M9 11V8a3 3 0 0 1 6 0v3',
   micro: 'M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z M6 11a6 6 0 0 0 12 0 M12 17v4 M9 21h6',
   parar: 'M7 7h10v10H7z',
+  sol: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1',
   etiqueta: 'M3 12l9-9h9v9l-9 9z M16.5 7.5v.01',
 } as const;
 
@@ -90,6 +94,15 @@ export function hora(iso?: string, desde?: string): string {
   const arranque = new Date(inicioDe(desde));
   if (Number.isNaN(arranque.getTime()) || d.toDateString() === arranque.toDateString()) return hm;
   return `${DIA_CORTO.format(d)} ${hm}`;
+}
+
+/** Día y hora de un acto: «21 dic, 18:04». Con el año si no es el de hoy. */
+export function cuando(iso?: string): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const anno = d.getFullYear() === new Date().getFullYear() ? '' : ` ${d.getFullYear()}`;
+  return `${DIA_CORTO.format(d)}${anno}, ${hora(iso)}`;
 }
 
 export const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
@@ -267,7 +280,7 @@ export function BuscadorTaxon({
       {valor && !valor.taxon && texto.trim().length >= 2 && sugerencias.length === 0 && (
         <small>
           {listo
-            ? 'No está en el árbol de Aves local. Se guarda tal cual, sin resolver; queda como hipótesis sin taxón hasta que alguien la resuelva.'
+            ? 'No está en el árbol local, que por ahora es el de Aves. Se guarda tal cual, como hipótesis con el nombre que has escrito.'
             : 'Cargando el árbol de Aves…'}
         </small>
       )}
@@ -307,8 +320,11 @@ export function Hoja({
   pie,
   children,
   sinGuardar = false,
+  clase,
 }: {
   titulo: string;
+  /** Una clase más para la hoja: el detalle se abre a dos columnas en el ordenador. */
+  clase?: string;
   cerrar: () => void;
   pie?: React.ReactNode;
   children: React.ReactNode;
@@ -362,7 +378,7 @@ export function Hoja({
     };
   }, []);
   return (
-    <div className="hoja" role="dialog" aria-modal="true" aria-label={titulo} ref={caja} tabIndex={-1}>
+    <div className={clase ? `hoja ${clase}` : 'hoja'} role="dialog" aria-modal="true" aria-label={titulo} ref={caja} tabIndex={-1}>
       <header className="hoja-cabecera">
         <h2>{titulo}</h2>
         <button type="button" className="icono" onClick={cerrar} aria-label="Cerrar">
@@ -486,3 +502,68 @@ export function Petirrojo() {
     </svg>
   );
 }
+
+// --- Controles de formulario compartidos por la captura y el detalle ----------------------
+
+export const ETIQUETA: Record<Sensibilidad, string> = {
+  publico: 'Pública',
+  difuso_1km: 'Difusa 1 km',
+  difuso_10km: 'Difusa 10 km',
+  retenido: 'Retenida',
+};
+
+export function Contador({
+  valor,
+  cambiar,
+}: {
+  valor: number | null;
+  cambiar: (v: number | null) => void;
+}) {
+  const n = valor ?? 0;
+  return (
+    <div className="contador">
+      <button
+        type="button"
+        onClick={() => cambiar(n <= 1 ? null : n - 1)}
+        disabled={valor === null}
+        aria-label="Uno menos"
+      >
+        −
+      </button>
+      <input
+        inputMode="numeric"
+        pattern="[0-9]*"
+        value={valor === null ? '' : String(valor)}
+        placeholder="—"
+        onChange={(e) => {
+          const v = Number.parseInt(e.target.value, 10);
+          cambiar(Number.isInteger(v) && v > 0 ? v : null);
+        }}
+        aria-label="Cuántos"
+      />
+      <button type="button" onClick={() => cambiar(n + 1)} aria-label="Uno más">
+        +
+      </button>
+    </div>
+  );
+}
+
+export function Segmentos({ valor, cambiar }: { valor: Sensibilidad; cambiar: (v: Sensibilidad) => void }) {
+  return (
+    <div className="segmentos" role="radiogroup" aria-label="Posición pública">
+      {SENSIBILIDADES.map((s) => (
+        <button
+          key={s}
+          type="button"
+          role="radio"
+          aria-checked={valor === s}
+          className={valor === s ? 'activo' : undefined}
+          onClick={() => cambiar(s)}
+        >
+          {ETIQUETA[s]}
+        </button>
+      ))}
+    </div>
+  );
+}
+

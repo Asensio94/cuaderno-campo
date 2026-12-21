@@ -67,11 +67,13 @@ export function PanelImagen({
         {paquetes.length === 0 && (
           <p className="tenue">
             Para mirar las fotos aquí hace falta un modelo de plantas o de hongos, un fichero de
-            entre 100 y 400 MB que se mete una vez, como un mapa.{' '}
-            <button type="button" className="enlace" onClick={abrirModelos}>
-              Meterlo
-            </button>
+            entre 100 y 400 MB que se mete una vez, como un mapa.
           </p>
+        )}
+        {paquetes.length === 0 && (
+          <button type="button" className="secundario compacto" onClick={abrirModelos}>
+            Meter un modelo de imagen
+          </button>
         )}
         {paquetes.length > 0 &&
           fotos.map((m, i) => (

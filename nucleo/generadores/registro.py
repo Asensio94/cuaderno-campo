@@ -80,6 +80,10 @@ class Clase:
     uri: str | None = None
     fichero: str | None = None
     enlace: str | None = None
+    # Grupos de términos que una carga trae todos o ninguno, y todos nulos o ninguno.
+    juntos: tuple[tuple[str, ...], ...] = ()
+    # Grupos que ni una enmienda puede partir: latitud sin longitud no es un sitio.
+    inseparables: tuple[tuple[str, ...], ...] = ()
 
     @property
     def clave(self) -> Campo:
@@ -285,6 +289,24 @@ def _clase(bruto: dict[str, Any], namespaces: dict[str, str]) -> Clase:
     if not any(not c.derivado for c in campos if not c.clave):
         raise ErrorRegistro(f"{nombre}: no tiene ningún campo persistente además de la clave")
 
+    juntos = tuple(tuple(g) for g in bruto.get("juntos", []))
+    inseparables = tuple(tuple(g) for g in bruto.get("inseparables", []))
+    por_termino = {c.termino: c for c in campos}
+    for grupo in inseparables:
+        if not any(set(grupo) <= set(g) for g in juntos):
+            raise ErrorRegistro(f"{nombre}: un grupo de `inseparables` va dentro de uno de `juntos`")
+    for grupo in juntos:
+        if len(grupo) < 2:
+            raise ErrorRegistro(f"{nombre}: un grupo de `juntos` tiene al menos dos términos")
+        for t in grupo:
+            c = por_termino.get(t)
+            if c is None or c.clave or c.derivado:
+                raise ErrorRegistro(f"{nombre}: `juntos` nombra {t}, que no es un campo de carga")
+            if c.requerido:
+                raise ErrorRegistro(
+                    f"{nombre}: {t} está en `juntos` y es obligatorio; el grupo ya no puede faltar"
+                )
+
     return Clase(
         nombre=nombre,
         tabla=bruto["tabla"],
@@ -293,6 +315,8 @@ def _clase(bruto: dict[str, Any], namespaces: dict[str, str]) -> Clase:
         uri=bruto.get("uri"),
         fichero=bruto.get("fichero"),
         enlace=bruto.get("enlace"),
+        juntos=juntos,
+        inseparables=inseparables,
     )
 
 

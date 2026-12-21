@@ -265,3 +265,14 @@ export function mejores(probabilidades: ArrayLike<number>, etiquetas: readonly s
   indices.sort((a, b) => probabilidades[b] - probabilidades[a] || a - b);
   return indices.slice(0, n).map((i) => ({ etiqueta: etiquetas[i], confianza: probabilidades[i] }));
 }
+
+/** El trozo de audio que apoya una hipótesis, leído de sus observaciones («máximo en la ventana
+ * 3–6 s»), que es donde `analizar` lo deja escrito. `null` si no lo dicen: una hipótesis de
+ * otro origen, o de una persona. */
+export function fragmentoDe(observaciones: string | undefined): { inicio: number; fin: number } | null {
+  const m = /ventana (\d+(?:[.,]\d+)?)\s*[–-]\s*(\d+(?:[.,]\d+)?) s/.exec(observaciones ?? '');
+  if (!m) return null;
+  const inicio = Number(m[1].replace(',', '.'));
+  const fin = Number(m[2].replace(',', '.'));
+  return fin > inicio ? { inicio, fin } : null;
+}

@@ -271,6 +271,8 @@ export async function listaDe(
 
 /** El contexto del filtro: coordenadas de la ocurrencia y semana del audio (o de la captura). */
 export function contextoDe(o: Observacion, medio: Medio): Contexto | null {
+  // Sin posición no hay filtro por lugar: el modelo oye igual y propone sin acotar.
+  if (o.latitud === undefined || o.longitud === undefined) return null;
   if (!Number.isFinite(o.latitud) || !Number.isFinite(o.longitud)) return null;
   return { latitud: o.latitud, longitud: o.longitud, semana: semanaBirdnet(medio.creado ?? o.capturadoEn) };
 }

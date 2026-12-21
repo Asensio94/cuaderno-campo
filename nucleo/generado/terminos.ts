@@ -36,6 +36,10 @@ export interface ClaseRegistro {
   readonly papel: 'nucleo' | 'extension' | 'interno';
   readonly clave: string;
   readonly campos: readonly CampoRegistro[];
+  /** Grupos de términos que una carga trae todos o ninguno (una posición entera, o nada). */
+  readonly juntos: readonly (readonly string[])[];
+  /** Los que ni una enmienda puede partir: media coordenada no es un sitio. */
+  readonly inseparables: readonly (readonly string[])[];
 }
 
 export interface TipoSucesoRegistro {
@@ -117,7 +121,9 @@ export const REGISTRO: Registro = {
           ],
           "predeterminado": "privado"
         }
-      ]
+      ],
+      "juntos": [],
+      "inseparables": []
     },
     {
       "nombre": "Sitio",
@@ -197,7 +203,9 @@ export const REGISTRO: Registro = {
           "exportar": true,
           "derivado": false
         }
-      ]
+      ],
+      "juntos": [],
+      "inseparables": []
     },
     {
       "nombre": "Salida",
@@ -314,7 +322,9 @@ export const REGISTRO: Registro = {
           "derivado": false,
           "predeterminado": false
         }
-      ]
+      ],
+      "juntos": [],
+      "inseparables": []
     },
     {
       "nombre": "Occurrence",
@@ -373,7 +383,7 @@ export const REGISTRO: Registro = {
           "columna": "decimal_latitude",
           "tipo": "real",
           "clave": false,
-          "requerido": true,
+          "requerido": false,
           "exportar": true,
           "derivado": false
         },
@@ -382,7 +392,7 @@ export const REGISTRO: Registro = {
           "columna": "decimal_longitude",
           "tipo": "real",
           "clave": false,
-          "requerido": true,
+          "requerido": false,
           "exportar": true,
           "derivado": false
         },
@@ -401,7 +411,7 @@ export const REGISTRO: Registro = {
           "columna": "coordinate_uncertainty_in_meters",
           "tipo": "real",
           "clave": false,
-          "requerido": true,
+          "requerido": false,
           "exportar": true,
           "derivado": false
         },
@@ -674,6 +684,19 @@ export const REGISTRO: Registro = {
           "exportar": true,
           "derivado": true
         }
+      ],
+      "juntos": [
+        [
+          "dwc:decimalLatitude",
+          "dwc:decimalLongitude",
+          "dwc:coordinateUncertaintyInMeters"
+        ]
+      ],
+      "inseparables": [
+        [
+          "dwc:decimalLatitude",
+          "dwc:decimalLongitude"
+        ]
       ]
     },
     {
@@ -837,6 +860,15 @@ export const REGISTRO: Registro = {
           "derivado": false
         },
         {
+          "termino": "dwc:identificationReferences",
+          "columna": "identification_references",
+          "tipo": "texto",
+          "clave": false,
+          "requerido": false,
+          "exportar": true,
+          "derivado": false
+        },
+        {
           "termino": "dwc:identificationRemarks",
           "columna": "identification_remarks",
           "tipo": "texto",
@@ -845,7 +877,9 @@ export const REGISTRO: Registro = {
           "exportar": true,
           "derivado": false
         }
-      ]
+      ],
+      "juntos": [],
+      "inseparables": []
     },
     {
       "nombre": "Multimedia",
@@ -966,7 +1000,9 @@ export const REGISTRO: Registro = {
           "derivado": false,
           "predeterminado": false
         }
-      ]
+      ],
+      "juntos": [],
+      "inseparables": []
     },
     {
       "nombre": "MeasurementOrFact",
@@ -1089,7 +1125,9 @@ export const REGISTRO: Registro = {
           "exportar": true,
           "derivado": false
         }
-      ]
+      ],
+      "juntos": [],
+      "inseparables": []
     },
     {
       "nombre": "Nota",
@@ -1152,7 +1190,9 @@ export const REGISTRO: Registro = {
           "derivado": false,
           "predeterminado": false
         }
-      ]
+      ],
+      "juntos": [],
+      "inseparables": []
     }
   ],
   "tipos": [
@@ -1450,14 +1490,14 @@ export interface FilaOccurrence {
   basis_of_record: string;
   /** dwc:recordedBy */
   recorded_by: string;
-  /** dwc:decimalLatitude */
-  decimal_latitude: number;
+  /** dwc:decimalLatitude — opcional: una observación puede no tener posición (ver `juntos`) */
+  decimal_latitude?: number | null;
   /** dwc:decimalLongitude */
-  decimal_longitude: number;
+  decimal_longitude?: number | null;
   /** dwc:geodeticDatum */
   geodetic_datum: string;
   /** dwc:coordinateUncertaintyInMeters — precisión real del GPS, nunca inventada */
-  coordinate_uncertainty_in_meters: number;
+  coordinate_uncertainty_in_meters?: number | null;
   /** cdc:altitudGpsElipsoidal — altura elipsoidal del GPS. NO es minimumElevationInMeters (ADR §1.8) */
   altitud_gps_elipsoidal?: number | null;
   /** cdc:altitudGpsExactitud */
@@ -1531,6 +1571,8 @@ export interface FilaIdentification {
   identification_verification_status: string;
   /** dwc:identificationQualifier — cf., aff. */
   identification_qualifier?: string | null;
+  /** dwc:identificationReferences — la guía o la clave que se consultó, con su página */
+  identification_references?: string | null;
   /** dwc:identificationRemarks */
   identification_remarks?: string | null;
 }

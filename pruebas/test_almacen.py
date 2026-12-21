@@ -471,3 +471,93 @@ def test_una_proyeccion_de_version_anterior_se_renueva_al_abrir(
     assert sin_vacias(nuevo.proyeccion()) == esperada
     assert len(nuevo.todos()) == len(corpus) - 1  # el registro, intacto (el corpus trae un duplicado)
     nuevo.cerrar()
+
+
+# --- Una observación sin posición -------------------------------------------------------
+#
+# Gemelo de las pruebas del cliente (nucleo/registro-ts/almacen.pruebas.ts): la posición es
+# opcional, pero va entera o no va.
+
+
+def _con_salida(almacen: Almacen):
+    escritor = almacen.escritor("cuaderno-pablo", "movil-pablo")
+    almacen.anadir(
+        [
+            escritor.escribir(
+                "cuaderno.declarado",
+                "cuaderno-pablo",
+                {"cdc:nombre": "Cuaderno", "dwc:recordedBy": "Pablo"},
+            )
+        ]
+    )
+    salida = escritor.nuevo_id()
+    almacen.anadir(
+        [
+            escritor.escribir(
+                "salida.iniciada",
+                salida,
+                {"dwc:eventDate": "2026-11-03T08:00:00+01:00", "cdc:zonaHoraria": "Europe/Madrid"},
+            )
+        ]
+    )
+    return escritor, salida
+
+
+def test_una_observacion_sin_posicion_entra(almacen: Almacen) -> None:
+    escritor, salida = _con_salida(almacen)
+    ocurrencia = escritor.nuevo_id()
+    almacen.anadir(
+        [
+            escritor.escribir(
+                "ocurrencia.registrada",
+                ocurrencia,
+                {
+                    "dwc:eventID": salida,
+                    "dwc:recordedBy": "Pablo",
+                    "dwc:occurrenceRemarks": "Seta parda bajo un haya",
+                },
+            )
+        ]
+    )
+    fila = almacen.proyeccion()["proy_ocurrencia"][ocurrencia]
+    assert fila["dwc:occurrenceRemarks"] == "Seta parda bajo un haya"
+    assert fila.get("dwc:decimalLatitude") is None
+    assert fila.get("dwc:coordinateUncertaintyInMeters") is None
+
+
+@pytest.mark.parametrize(
+    "medias",
+    [
+        {"dwc:decimalLatitude": 43.1, "dwc:decimalLongitude": -3.7},
+        {"dwc:decimalLatitude": 43.1, "dwc:coordinateUncertaintyInMeters": 8},
+        {"dwc:coordinateUncertaintyInMeters": 8},
+    ],
+)
+def test_una_posicion_a_medias_no_entra(almacen: Almacen, medias: dict) -> None:
+    from nucleo.registro.validacion import ErrorValidacion
+
+    escritor, salida = _con_salida(almacen)
+    with pytest.raises(ErrorValidacion, match="posición"):
+        escritor.escribir(
+            "ocurrencia.registrada",
+            escritor.nuevo_id(),
+            {"dwc:eventID": salida, "dwc:recordedBy": "Pablo", **medias},
+        )
+
+
+def test_una_enmienda_mueve_el_punto_pero_no_lo_parte(almacen: Almacen) -> None:
+    """El alta va entera; la enmienda puede traer parte, sin partir la coordenada ni dejar restos."""
+    from nucleo.registro.validacion import ErrorValidacion
+
+    escritor, salida = _con_salida(almacen)
+    ocurrencia = escritor.nuevo_id()
+    escritor.escribir("ocurrencia.registrada", ocurrencia, {"dwc:eventID": salida, "dwc:recordedBy": "Pablo"})
+    for mala in (
+        {"dwc:decimalLatitude": 43.2},
+        {"dwc:decimalLatitude": None, "dwc:decimalLongitude": None},
+        {"dwc:decimalLatitude": 43.2, "dwc:decimalLongitude": None},
+    ):
+        with pytest.raises(ErrorValidacion, match="posición"):
+            escritor.escribir("ocurrencia.enmendada", ocurrencia, mala)
+    escritor.escribir("ocurrencia.enmendada", ocurrencia, {"dwc:decimalLatitude": 43.2, "dwc:decimalLongitude": -3.7})
+    escritor.escribir("ocurrencia.enmendada", ocurrencia, {"dwc:coordinateUncertaintyInMeters": 30})

@@ -147,15 +147,28 @@ export async function cerrarSalida(salidaId: string, inicio: string): Promise<vo
 }
 
 export interface Anotacion {
+  /** El identificador de la observación, si quien llama ya lo tiene (el borrador lo lleva desde
+   * que se abre). Con él, guardar dos veces es guardar una: lo que ya esté en el registro no se
+   * repite, y lo que faltase —una foto que no llegó a apuntarse— se completa. */
+  readonly id?: string;
   readonly salidaId: string;
-  readonly posicion: Posicion;
+  /** Sin posición, la observación se guarda sin ella. Nunca se inventa una. */
+  readonly posicion?: Posicion;
   readonly observador: string;
+  /** Cuándo se empezó a apuntar. Sin él, ahora. */
+  readonly capturadoEn?: string;
   readonly comentario?: string;
   readonly cuantos?: number;
   /** Caracteres de campo por grupo (§15.20). Se limpian antes de emitir: ni vacíos ni claves
    * fuera del vocabulario. */
   readonly caracteres?: PropiedadesDinamicas;
   readonly foto?: Blob;
+  /** Varias fotos de lo mismo: el sombrero, el pie, las láminas y el entorno. */
+  readonly fotos?: readonly Blob[];
+  /** Lo que se cree que es, si se apuntó al capturar. Entra como hipótesis; solo una elección
+   * del árbol hecha por quien mira se acepta de una vez (restricción 3). */
+  readonly hipotesis?: Omit<Determinacion, 'ocurrenciaId'>;
+  readonly sensibilidad?: Sensibilidad;
   /** Grabación WAV de `audio.ts`, con su instante de inicio y los ajustes que aplicó el
    * navegador. */
   readonly sonido?: {
@@ -171,29 +184,60 @@ export interface Anotacion {
  * dice tener una foto que no está; si falla la emisión queda un blob huérfano en OPFS, que es
  * el fallo barato de los dos. */
 export async function anotar(a: Anotacion): Promise<string> {
-  const medio = a.foto ? await guardar(a.foto) : null;
-  const metadatos = a.foto ? await exif.leer(a.foto) : null;
+  const ocurrencia = a.id ?? nuevoId();
+  // Dos toques seguidos en «Guardar» son la misma llamada: la segunda espera a la primera.
+  const enCurso = guardando.get(ocurrencia);
+  if (enCurso) return enCurso;
+  const tarea = anotarUnaVez(ocurrencia, a).finally(() => guardando.delete(ocurrencia));
+  guardando.set(ocurrencia, tarea);
+  return tarea;
+}
+
+const guardando = new Map<string, Promise<string>>();
+
+async function anotarUnaVez(ocurrencia: string, a: Anotacion): Promise<string> {
+  const fotos = [...(a.foto ? [a.foto] : []), ...(a.fotos ?? [])];
+  const guardadas: { medio: Awaited<ReturnType<typeof guardar>>; metadatos: Awaited<ReturnType<typeof exif.leer>> }[] = [];
+  for (const f of fotos) guardadas.push({ medio: await guardar(f), metadatos: await exif.leer(f) });
   const sonido = a.sonido ? await guardar(a.sonido.blob) : null;
   const caracteres = limpiarCaracteres(a.caracteres);
-  const ocurrencia = nuevoId();
-  await emitir('ocurrencia.registrada', ocurrencia, {
-    'dwc:eventID': a.salidaId,
-    'dwc:recordedBy': a.observador,
-    'dwc:decimalLatitude': a.posicion.latitud,
-    'dwc:decimalLongitude': a.posicion.longitud,
-    'dwc:coordinateUncertaintyInMeters': a.posicion.precisionM,
-    ...(a.posicion.altitudM === undefined
-      ? {}
-      : { 'cdc:altitudGpsElipsoidal': a.posicion.altitudM }),
-    ...(a.posicion.altitudPrecisionM === undefined
-      ? {}
-      : { 'cdc:altitudGpsExactitud': a.posicion.altitudPrecisionM }),
-    ...(a.cuantos === undefined ? {} : { 'dwc:individualCount': a.cuantos }),
-    ...(a.comentario ? { 'dwc:occurrenceRemarks': a.comentario } : {}),
-    ...(caracteres ? { 'dwc:dynamicProperties': caracteres } : {}),
-    'cdc:capturadoEn': new Date().toISOString(),
-  });
-  if (medio) {
+
+  // Lo que ya esté apuntado de un intento anterior —la pantalla se apagó a medias, se tocó dos
+  // veces— no se repite: la ocurrencia se registra una vez y cada fichero se adjunta una vez.
+  const yaRegistrada = a.id ? (await almacen.fila('proy_ocurrencia', ocurrencia)) !== null : false;
+  const yaAdjuntos = new Set<string>();
+  if (yaRegistrada) {
+    for (const f of await almacen.filas('proy_medio')) {
+      if (f['dwc:occurrenceID'] === ocurrencia) yaAdjuntos.add(String(f['cdc:hashSha256']));
+    }
+  }
+
+  if (!yaRegistrada) {
+    await emitir('ocurrencia.registrada', ocurrencia, {
+      'dwc:eventID': a.salidaId,
+      'dwc:recordedBy': a.observador,
+      ...(a.posicion
+        ? {
+            'dwc:decimalLatitude': a.posicion.latitud,
+            'dwc:decimalLongitude': a.posicion.longitud,
+            'dwc:coordinateUncertaintyInMeters': a.posicion.precisionM,
+            ...(a.posicion.altitudM === undefined
+              ? {}
+              : { 'cdc:altitudGpsElipsoidal': a.posicion.altitudM }),
+            ...(a.posicion.altitudPrecisionM === undefined
+              ? {}
+              : { 'cdc:altitudGpsExactitud': a.posicion.altitudPrecisionM }),
+          }
+        : {}),
+      ...(a.cuantos === undefined ? {} : { 'dwc:individualCount': a.cuantos }),
+      ...(a.comentario ? { 'dwc:occurrenceRemarks': a.comentario } : {}),
+      ...(caracteres ? { 'dwc:dynamicProperties': caracteres } : {}),
+      'cdc:capturadoEn': a.capturadoEn ?? new Date().toISOString(),
+    });
+  }
+  for (const { medio, metadatos } of guardadas) {
+    if (yaAdjuntos.has(medio.hash)) continue;
+    yaAdjuntos.add(medio.hash);
     await emitir('medio.adjuntado', nuevoId(), {
       'dwc:occurrenceID': ocurrencia,
       'dc:type': 'StillImage',
@@ -207,7 +251,7 @@ export async function anotar(a: Anotacion): Promise<string> {
       ...(metadatos ? { 'cdc:exif': metadatos.campos } : {}),
     });
   }
-  if (sonido && a.sonido) {
+  if (sonido && a.sonido && !yaAdjuntos.has(sonido.hash)) {
     await emitir('medio.adjuntado', nuevoId(), {
       'dwc:occurrenceID': ocurrencia,
       'dc:type': 'Sound',
@@ -222,7 +266,67 @@ export async function anotar(a: Anotacion): Promise<string> {
       'cdc:exif': a.sonido.ajustes,
     });
   }
+  if (a.hipotesis) {
+    const yaPropuesta =
+      yaRegistrada &&
+      (await almacen.filas('proy_identificacion')).some((f) => f['dwc:occurrenceID'] === ocurrencia);
+    if (!yaPropuesta) await proponerIdentificacion(a.observador, { ...a.hipotesis, ocurrenciaId: ocurrencia });
+  }
+  if (a.sensibilidad && a.sensibilidad !== 'publico') {
+    const fila = await almacen.fila('proy_ocurrencia', ocurrencia);
+    if (fila?.['cdc:politicaSensibilidad'] !== a.sensibilidad) {
+      await fijarSensibilidad(ocurrencia, a.sensibilidad);
+    }
+  }
   return ocurrencia;
+}
+
+/** La salida a la que va lo que se apunte ahora: la abierta, y si no hay ninguna, una nueva sin
+ * más trámite. El lugar se puede poner después; lo que no se puede es volver a ver la seta. */
+export async function salidaParaApuntar(): Promise<string> {
+  const id = cuadernoId();
+  const abierta = (await almacen.filas('proy_salida')).find(
+    (f) => f['cdc:cuadernoID'] === id && !f['cdc:cerrada'],
+  );
+  return abierta ? String(abierta['dwc:eventID']) : iniciarSalida({});
+}
+
+/** Corregir el lugar o la fecha de una salida: otro suceso; lo anterior sigue en el registro. */
+export async function enmendarSalida(
+  salidaId: string,
+  parche: { localidad?: string; fecha?: string },
+): Promise<void> {
+  const carga: Record<string, unknown> = {};
+  if (parche.localidad !== undefined) carga['dwc:locality'] = parche.localidad || null;
+  if (parche.fecha !== undefined) carga['dwc:eventDate'] = parche.fecha;
+  if (Object.keys(carga).length === 0) return;
+  await emitir('salida.enmendada', salidaId, carga);
+}
+
+/** Poner, cambiar o quitar la posición de una observación. Entera o nada: una posición puesta a
+ * mano lleva la incertidumbre que quien la pone declara, no una inventada aquí. */
+export async function fijarPosicion(
+  ocurrenciaId: string,
+  posicion: { latitud: number; longitud: number; precisionM: number } | null,
+): Promise<void> {
+  await emitir('ocurrencia.enmendada', ocurrenciaId, {
+    'dwc:decimalLatitude': posicion?.latitud ?? null,
+    'dwc:decimalLongitude': posicion?.longitud ?? null,
+    'dwc:coordinateUncertaintyInMeters': posicion?.precisionM ?? null,
+    ...(posicion ? {} : { 'cdc:altitudGpsElipsoidal': null, 'cdc:altitudGpsExactitud': null }),
+  });
+}
+
+/** Corregir cuándo se vio, o pasar la observación a otra salida. */
+export async function recolocarOcurrencia(
+  ocurrenciaId: string,
+  parche: { capturadoEn?: string; salidaId?: string },
+): Promise<void> {
+  const carga: Record<string, unknown> = {};
+  if (parche.capturadoEn !== undefined) carga['cdc:capturadoEn'] = parche.capturadoEn;
+  if (parche.salidaId !== undefined) carga['dwc:eventID'] = parche.salidaId;
+  if (Object.keys(carga).length === 0) return;
+  await emitir('ocurrencia.enmendada', ocurrenciaId, carga);
 }
 
 /** Otra foto, u otro audio, para una observación que ya existe: la seta por arriba, por abajo y
@@ -375,6 +479,8 @@ export interface Determinacion {
   /** «cf.», «aff.»… */
   readonly calificador?: string;
   readonly observaciones?: string;
+  /** La guía o la clave consultada, con su página (`dwc:identificationReferences`). */
+  readonly referencia?: string;
   /** Proponer y aceptar de una vez, que es lo normal cuando el que identifica es el que mira. */
   readonly aceptar: boolean;
 }
@@ -403,6 +509,7 @@ export async function proponerIdentificacion(
       : {}),
     ...(d.calificador ? { 'dwc:identificationQualifier': d.calificador } : {}),
     ...(d.observaciones ? { 'dwc:identificationRemarks': d.observaciones } : {}),
+    ...(d.referencia ? { 'dwc:identificationReferences': d.referencia } : {}),
   });
   if (d.aceptar) await emitir('identificacion.aceptada', id, {});
   return id;
@@ -548,12 +655,27 @@ export interface Nota {
   readonly id: string;
   readonly cuerpo: string;
   readonly ocurrenciaId?: string;
+  /** La salida en la que se escribió. */
+  readonly salidaId?: string;
   /** Del suceso, no de la proyección: la nota no lleva hora propia. Sirve para ordenarla en la
    * línea de tiempo de la salida junto a las observaciones. */
   readonly escritaEn?: string;
 }
 
 export type EstadoIdentificacion = 'unverified' | 'accepted' | 'rejected';
+
+/** Un acto sobre una hipótesis, leído del registro y no de la proyección: proponer, aceptar o
+ * descartar. La proyección solo guarda cómo quedó; quién propuso qué y cuándo está aquí. */
+export interface ActoIdentificacion {
+  readonly acto: 'propuesta' | 'aceptada' | 'rechazada';
+  readonly identificacionId: string;
+  /** `registrado_en` del suceso: cuándo se hizo, no cuándo se dice que se identificó. */
+  readonly cuando: string;
+  /** El aparato que lo escribió. El registro no sabe de personas, sabe de aparatos. */
+  readonly aparato: string;
+  /** El motivo de ese acto: el de proponer o el de descartar, cada uno el suyo. */
+  readonly motivo?: string;
+}
 
 export interface Identificacion {
   readonly id: string;
@@ -574,6 +696,12 @@ export interface Identificacion {
   readonly estado: EstadoIdentificacion;
   readonly calificador?: string;
   readonly observaciones?: string;
+  readonly referencia?: string;
+  /** El motivo con que se propuso. Descartar con otro motivo no lo pisa: sale del suceso. */
+  readonly motivoPropuesta?: string;
+  readonly motivoDescarte?: string;
+  /** Lo que se ha hecho con ella, en orden. */
+  readonly actos: readonly ActoIdentificacion[];
 }
 
 export interface Medio {
@@ -585,9 +713,12 @@ export interface Medio {
 
 export interface Observacion {
   readonly id: string;
-  readonly latitud: number;
-  readonly longitud: number;
-  readonly precisionM: number;
+  /** La salida a la que pertenece (`dwc:eventID`). */
+  readonly salidaId: string;
+  /** Las tres o ninguna: una observación puede no tener posición. */
+  readonly latitud?: number;
+  readonly longitud?: number;
+  readonly precisionM?: number;
   readonly capturadoEn?: string;
   readonly comentario?: string;
   readonly cuantos?: number;
@@ -634,7 +765,58 @@ const objeto = (f: Fila, t: string): PropiedadesDinamicas | undefined =>
  * `verSalida` elige qué salida se mira; sin él, la abierta. Mirar una cerrada es leer el
  * cuaderno hacia atrás, que es la mitad de para lo que sirve un cuaderno. */
 export async function estado(verSalida?: string): Promise<EstadoCampo> {
-  const vacio: EstadoCampo = {
+  const { todas: _todas, todasLasNotas: _notas, ...campo } = await leer(verSalida, false);
+  return campo;
+}
+
+/** Una observación en la libreta: con su salida y con el texto de sus notas, que también se busca. */
+export interface EntradaLibreta {
+  readonly o: Observacion;
+  readonly salida: Salida;
+  readonly notas: readonly string[];
+}
+
+/** El cuaderno entero, para hojearlo y buscar en él: todas las observaciones de todas las
+ * salidas, la más reciente primero. Las retractadas van, marcadas: siguen en el cuaderno. */
+export async function libreta(): Promise<EntradaLibreta[]> {
+  return (await libretaEntera()).hojas;
+}
+
+/** Una nota de paisaje en la libreta: no cuelga de ninguna observación, cuelga de su salida. */
+export interface NotaLibreta {
+  readonly nota: Nota;
+  readonly salida: Salida;
+}
+
+/** La libreta con todo lo que se escribió: las observaciones y, aparte, las notas de paisaje.
+ * Aparte porque no son observaciones: no se cuentan como tales ni tienen nada que identificar. */
+export async function libretaEntera(): Promise<{ hojas: EntradaLibreta[]; paisajes: NotaLibreta[] }> {
+  const { todas, todasLasNotas, salidas } = await leer(undefined, true);
+  const porId = new Map(salidas.map((s) => [s.id, s]));
+  const hojas = todas
+    .flatMap((o) => {
+      const salida = porId.get(o.salidaId);
+      return salida
+        ? [{ o, salida, notas: todasLasNotas.filter((n) => n.ocurrenciaId === o.id).map((n) => n.cuerpo) }]
+        : [];
+    })
+    .sort((a, b) => (b.o.capturadoEn ?? b.salida.fecha).localeCompare(a.o.capturadoEn ?? a.salida.fecha));
+  const paisajes = todasLasNotas.flatMap((nota) => {
+    const salida = nota.ocurrenciaId === undefined && nota.salidaId ? porId.get(nota.salidaId) : undefined;
+    return salida ? [{ nota, salida }] : [];
+  });
+  return { hojas, paisajes };
+}
+
+interface Leido extends EstadoCampo {
+  readonly todas: readonly Observacion[];
+  readonly todasLasNotas: readonly Nota[];
+}
+
+async function leer(verSalida: string | undefined, conTodas: boolean): Promise<Leido> {
+  const vacio: Leido = {
+    todas: [],
+    todasLasNotas: [],
     cuaderno: null,
     abierta: null,
     salidas: [],
@@ -679,21 +861,63 @@ export async function estado(verSalida?: string): Promise<EstadoCampo> {
 
   const abierta = salidas.find((s) => !s.cerrada) ?? null;
   const salida = (verSalida ? salidas.find((s) => s.id === verSalida) : null) ?? abierta;
-  if (!salida) return { ...vacio, cuaderno, salidas };
+  if (!salida && !conTodas) return { ...vacio, cuaderno, salidas };
 
-  const medios = (await almacen.filas('proy_medio')).filter(
-    (f) => mias(f) && !f['cdc:desadjuntado'],
+  // Por observación, de una pasada: con la libreta entera, filtrar la lista por cada una sería
+  // cuadrático.
+  const agrupar = (filas: readonly Fila[]) => {
+    const mapa = new Map<string, Fila[]>();
+    for (const f of filas) {
+      const clave = String(f['dwc:occurrenceID']);
+      const lista = mapa.get(clave);
+      if (lista) lista.push(f);
+      else mapa.set(clave, [f]);
+    }
+    return mapa;
+  };
+  const mediosPor = agrupar(
+    (await almacen.filas('proy_medio')).filter((f) => mias(f) && !f['cdc:desadjuntado']),
   );
   const mediosDe = (ocurrencia: string, tipo: 'StillImage' | 'Sound') =>
-    medios
-      .filter((f) => f['dwc:occurrenceID'] === ocurrencia && f['dc:type'] === tipo)
+    (mediosPor.get(ocurrencia) ?? [])
+      .filter((f) => f['dc:type'] === tipo)
       .map((f) => String(f['cdc:hashSha256']));
 
-  const hipotesis = (await almacen.filas('proy_identificacion')).filter(mias);
+  // Una sola pasada por el registro: la hora de cada nota y los actos sobre cada hipótesis. En un
+  // cuaderno personal son miles de filas como mucho; el día que pese, la proyección gana columnas.
+  const horaNota = new Map<string, string>();
+  const actosDe = new Map<string, ActoIdentificacion[]>();
+  const ACTOS: Record<string, ActoIdentificacion['acto']> = {
+    'identificacion.propuesta': 'propuesta',
+    'identificacion.aceptada': 'aceptada',
+    'identificacion.rechazada': 'rechazada',
+  };
+  for (const s of [...(await almacen.todos())].sort((a, b) => a.hlc.localeCompare(b.hlc))) {
+    if (s.cuaderno_id !== id) continue;
+    if (s.tipo === 'nota.escrita') horaNota.set(s.sujeto_id, s.registrado_en);
+    const acto = ACTOS[s.tipo];
+    if (!acto) continue;
+    let motivo: string | undefined;
+    try {
+      const m = (JSON.parse(s.carga) as Record<string, unknown>)['dwc:identificationRemarks'];
+      if (typeof m === 'string' && m) motivo = m;
+    } catch {
+      // Una carga ilegible no llega hasta aquí: el almacén la rechaza al entrar.
+    }
+    const lista = actosDe.get(s.sujeto_id) ?? [];
+    lista.push({ acto, identificacionId: s.sujeto_id, cuando: s.registrado_en, aparato: s.dispositivo_id, motivo });
+    actosDe.set(s.sujeto_id, lista);
+  }
+
+  const hipotesisPor = agrupar((await almacen.filas('proy_identificacion')).filter(mias));
   const identificacionesDe = (ocurrencia: string): Identificacion[] =>
-    hipotesis
-      .filter((f) => f['dwc:occurrenceID'] === ocurrencia)
-      .map((f) => ({
+    (hipotesisPor.get(ocurrencia) ?? [])
+      .map((f) => {
+        const actos = actosDe.get(String(f['dwc:identificationID'])) ?? [];
+        return {
+        motivoPropuesta: actos.find((a) => a.acto === 'propuesta')?.motivo,
+        motivoDescarte: [...actos].reverse().find((a) => a.acto === 'rechazada')?.motivo,
+        actos,
         id: String(f['dwc:identificationID']),
         literal: String(f['dwc:verbatimIdentification']),
         cientifico: texto(f, 'dwc:scientificName'),
@@ -711,19 +935,20 @@ export async function estado(verSalida?: string): Promise<EstadoCampo> {
           'unverified') as EstadoIdentificacion,
         calificador: texto(f, 'dwc:identificationQualifier'),
         observaciones: texto(f, 'dwc:identificationRemarks'),
-      }))
+        referencia: texto(f, 'dwc:identificationReferences'),
+        };
+      })
       .sort((a, b) => (a.fecha ?? '').localeCompare(b.fecha ?? ''));
 
-  const observaciones = ocurrencias
-    .filter((f) => f['dwc:eventID'] === salida.id)
-    .map((f) => {
+  const construir = (f: Fila): Observacion => {
       const ocurrenciaId = String(f['dwc:occurrenceID']);
       const identificaciones = identificacionesDe(ocurrenciaId);
       return {
         id: ocurrenciaId,
-        latitud: Number(f['dwc:decimalLatitude']),
-        longitud: Number(f['dwc:decimalLongitude']),
-        precisionM: Number(f['dwc:coordinateUncertaintyInMeters']),
+        salidaId: String(f['dwc:eventID']),
+        latitud: numero(f, 'dwc:decimalLatitude'),
+        longitud: numero(f, 'dwc:decimalLongitude'),
+        precisionM: numero(f, 'dwc:coordinateUncertaintyInMeters'),
         capturadoEn: texto(f, 'cdc:capturadoEn'),
         comentario: texto(f, 'dwc:occurrenceRemarks'),
         cuantos: numero(f, 'dwc:individualCount'),
@@ -733,9 +958,7 @@ export async function estado(verSalida?: string): Promise<EstadoCampo> {
         sensibilidad: (texto(f, 'cdc:politicaSensibilidad') ?? 'publico') as Sensibilidad,
         fotos: mediosDe(ocurrenciaId, 'StillImage'),
         sonidos: mediosDe(ocurrenciaId, 'Sound'),
-        medios: medios
-          .filter((f) => f['dwc:occurrenceID'] === ocurrenciaId)
-          .map((f) => ({
+        medios: (mediosPor.get(ocurrenciaId) ?? []).map((f) => ({
             id: String(f['cdc:medioID']),
             hash: String(f['cdc:hashSha256']),
             tipo: f['dc:type'] as 'StillImage' | 'Sound',
@@ -744,32 +967,34 @@ export async function estado(verSalida?: string): Promise<EstadoCampo> {
         identificaciones,
         determinacion: identificaciones.find((i) => i.estado === 'accepted'),
       };
-    })
-    .sort((a, b) => (a.capturadoEn ?? '').localeCompare(b.capturadoEn ?? ''));
+  };
+  const porHora = (a: Observacion, b: Observacion) => (a.capturadoEn ?? '').localeCompare(b.capturadoEn ?? '');
+  const todas = conTodas ? ocurrencias.map(construir).sort(porHora) : [];
+  const observaciones = salida
+    ? conTodas
+      ? todas.filter((o) => o.salidaId === salida.id)
+      : ocurrencias.filter((f) => f['dwc:eventID'] === salida.id).map(construir).sort(porHora)
+    : [];
 
-  // La hora de cada nota sale de su suceso. Es una pasada por el registro entero, que en un
-  // cuaderno personal son miles de filas como mucho; el día que pese, la proyección de la nota
-  // gana una columna y esto desaparece.
-  const horaNota = new Map<string, string>();
-  for (const s of await almacen.todos()) {
-    if (s.tipo === 'nota.escrita' && s.cuaderno_id === id) {
-      horaNota.set(s.sujeto_id, s.registrado_en);
-    }
-  }
-  const notas: Nota[] = filasNotas
-    .filter((f) => f['dwc:eventID'] === salida.id)
-    .map((f) => {
+  const aNota = (f: Fila): Nota => {
       const notaId = String(f['cdc:notaID']);
       return {
         id: notaId,
         cuerpo: String(f['cdc:cuerpoMarkdown']),
         ocurrenciaId: texto(f, 'dwc:occurrenceID'),
+        salidaId: texto(f, 'dwc:eventID'),
         escritaEn: horaNota.get(notaId),
       };
-    })
-    .sort((a, b) => (a.escritaEn ?? '').localeCompare(b.escritaEn ?? ''));
+  };
+  const notas: Nota[] = salida
+    ? filasNotas
+        .filter((f) => f['dwc:eventID'] === salida.id)
+        .map(aNota)
+        .sort((a, b) => (a.escritaEn ?? '').localeCompare(b.escritaEn ?? ''))
+    : [];
+  const todasLasNotas = conTodas ? filasNotas.map(aNota) : [];
 
-  return { cuaderno, abierta, salidas, salida, observaciones, notas };
+  return { cuaderno, abierta, salidas, salida, observaciones, notas, todas, todasLasNotas };
 }
 
 // --- Series: lo mismo, otra vez, en otro sitio (§6) -----------------------------------
@@ -800,7 +1025,11 @@ export async function lugares(): Promise<Lugar[]> {
   const lista: Lugar[] = [];
   for (const s of salidas) {
     const eventID = String(s['dwc:eventID']);
-    const suyas = ocurrencias.filter((o) => o['dwc:eventID'] === eventID);
+    // Solo las que tienen posición: una observación sin ella no dice dónde estuvo la salida, y
+    // contarla como (0, 0) la mandaría al golfo de Guinea.
+    const suyas = ocurrencias.filter(
+      (o) => o['dwc:eventID'] === eventID && typeof o['dwc:decimalLatitude'] === 'number',
+    );
     if (suyas.length === 0) continue;
     // Media aritmética de las coordenadas. Dentro de una salida a pie el error es de metros y
     // no cruza el antimeridiano; si algún día lo cruza, será el menor de los problemas.

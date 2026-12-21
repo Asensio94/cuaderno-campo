@@ -211,6 +211,105 @@ export function pruebasDeAlmacen(motor: string, abrirBd: () => Promise<BaseDatos
     await almacen.cerrar();
   });
 
+  // --- Una observación sin posición ------------------------------------------------------
+  //
+  // En el monte hay setas bajo un hayedo sin arreglo y cantos que se apuntan en casa. Una
+  // observación puede no tener coordenada; lo que no puede es tenerla a medias: la incertidumbre
+  // sigue sin inventarse, así que latitud, longitud e incertidumbre van las tres o ninguna.
+
+  const conSalida = async () => {
+    const almacen = await almacenNuevo();
+    const e = await almacen.escritor('cuaderno-pablo', 'movil-pablo');
+    await almacen.anadir([
+      await e.escribir('cuaderno.declarado', 'cuaderno-pablo', {
+        'cdc:nombre': 'Cuaderno',
+        'dwc:recordedBy': 'Pablo',
+      }),
+    ]);
+    const salida = e.nuevoId();
+    await almacen.anadir([
+      await e.escribir('salida.iniciada', salida, {
+        'dwc:eventDate': '2026-11-03T08:00:00+01:00',
+        'cdc:zonaHoraria': 'Europe/Madrid',
+      }),
+    ]);
+    return { almacen, e, salida };
+  };
+
+  test('una observación sin posición entra y se proyecta sin coordenadas', async () => {
+    const { almacen, e, salida } = await conSalida();
+    const id = e.nuevoId();
+    await almacen.anadir([
+      await e.escribir('ocurrencia.registrada', id, {
+        'dwc:eventID': salida,
+        'dwc:recordedBy': 'Pablo',
+        'dwc:occurrenceRemarks': 'Seta parda bajo un haya',
+        'cdc:capturadoEn': '2026-11-03T08:12:00+01:00',
+      }),
+    ]);
+    const fila = await almacen.fila('proy_ocurrencia', id);
+    assert.equal(fila?.['dwc:occurrenceRemarks'], 'Seta parda bajo un haya');
+    assert.equal(fila?.['dwc:decimalLatitude'] ?? null, null);
+    assert.equal(fila?.['dwc:decimalLongitude'] ?? null, null);
+    assert.equal(fila?.['dwc:coordinateUncertaintyInMeters'] ?? null, null);
+    await almacen.cerrar();
+  });
+
+  test('la posición se puede poner después, entera, con una enmienda', async () => {
+    const { almacen, e, salida } = await conSalida();
+    const id = e.nuevoId();
+    await almacen.anadir([
+      await e.escribir('ocurrencia.registrada', id, {
+        'dwc:eventID': salida,
+        'dwc:recordedBy': 'Pablo',
+      }),
+    ]);
+    await almacen.anadir([
+      await e.escribir('ocurrencia.enmendada', id, {
+        'dwc:decimalLatitude': 43.155,
+        'dwc:decimalLongitude': -3.784,
+        'dwc:coordinateUncertaintyInMeters': 250,
+      }),
+    ]);
+    const fila = await almacen.fila('proy_ocurrencia', id);
+    assert.equal(fila?.['dwc:decimalLatitude'], 43.155);
+    assert.equal(fila?.['dwc:coordinateUncertaintyInMeters'], 250);
+    await almacen.cerrar();
+  });
+
+  test('una posición a medias no entra: ni sin incertidumbre ni con una sola coordenada', async () => {
+    const { almacen, e, salida } = await conSalida();
+    const base = { 'dwc:eventID': salida, 'dwc:recordedBy': 'Pablo' };
+    const medias = [
+      { 'dwc:decimalLatitude': 43.1, 'dwc:decimalLongitude': -3.7 },
+      { 'dwc:decimalLatitude': 43.1, 'dwc:coordinateUncertaintyInMeters': 8 },
+      { 'dwc:coordinateUncertaintyInMeters': 8 },
+    ];
+    for (const m of medias) {
+      await assert.rejects(
+        async () => e.escribir('ocurrencia.registrada', e.nuevoId(), { ...base, ...m }),
+        /posición/,
+        JSON.stringify(m),
+      );
+    }
+    const id = e.nuevoId();
+    await almacen.anadir([await e.escribir('ocurrencia.registrada', id, base)]);
+    await assert.rejects(
+      async () => e.escribir('ocurrencia.enmendada', id, { 'dwc:decimalLatitude': 43.2 }),
+      /posición/,
+    );
+    // Quitar la posición es quitar los tres: no puede quedar una incertidumbre sin punto.
+    await assert.rejects(
+      async () =>
+        e.escribir('ocurrencia.enmendada', id, { 'dwc:decimalLatitude': null, 'dwc:decimalLongitude': null }),
+      /posición/,
+    );
+    // Mover el punto sin repetir la incertidumbre sí: se conserva la que había.
+    await e.escribir('ocurrencia.enmendada', id, { 'dwc:decimalLatitude': 43.2, 'dwc:decimalLongitude': -3.7 });
+    await e.escribir('ocurrencia.enmendada', id, { 'dwc:coordinateUncertaintyInMeters': 30 });
+    await almacen.cerrar();
+  });
+
   // --- Lo que no puede entrar -----------------------------------------------------------
 
   test('el mismo identificador con contenido distinto detiene la ingesta', async () => {

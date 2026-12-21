@@ -74,11 +74,14 @@ export function PanelBirdnet({
         {paquete === null && (
           <p className="tenue">
             Para oír los audios aquí hace falta el modelo, un fichero de 75 MB que se trae una
-            vez, con red, desde la hoja de modelos; luego funciona sin cobertura.{' '}
-            <button type="button" className="enlace" onClick={abrirModelos}>
-              Traerlo
-            </button>
+            vez, con red, desde la hoja de modelos; luego funciona sin cobertura. La observación ya
+            está guardada con su audio: se puede identificar a mano ahora, o con el modelo más tarde.
           </p>
+        )}
+        {paquete === null && (
+          <button type="button" className="secundario compacto" onClick={abrirModelos}>
+            Traer el modelo de aves
+          </button>
         )}
         {paquete &&
           sonidos.map((m, i) => (

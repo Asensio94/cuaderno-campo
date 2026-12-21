@@ -9,23 +9,27 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { esOtraPestana } from './almacen/cliente.ts';
-import { grabar, hayMicrofono } from './audio.ts';
-import type { Grabacion, Grabadora } from './audio.ts';
+import { esOtraPestana, nuevoId } from './almacen/cliente.ts';
+import { borrarBorrador, guardarBorrador, leerBorrador, nuevoBorrador } from './borrador.ts';
+import type { Borrador } from './borrador.ts';
+import { AvisoBorrador, HojaCaptura } from './captura.tsx';
+import type { ModoCaptura } from './captura.tsx';
 import {
   almacen,
-  SENSIBILIDADES,
   aceptarIdentificacion,
-  anotar,
   adjuntarMedio,
   anotarNota,
   revisarNota,
   asegurarPersistencia,
   cerrarSalida,
+  enmendarSalida,
+  fijarPosicion,
+  recolocarOcurrencia,
   declararCuaderno,
   dispositivoId,
   enmendarOcurrencia,
   estado,
+  libretaEntera as leerLibreta,
   fijarSensibilidad,
   limpiarCaracteres,
   iniciarSalida,
@@ -35,12 +39,15 @@ import {
   retractarOcurrencia,
 } from './campo.ts';
 import type {
+  EntradaLibreta,
+  NotaLibreta,
   EstadoCampo,
   Identificacion,
   Lugar,
   Nota,
   Observacion,
   PropiedadesDinamicas,
+  Salida,
   Sensibilidad,
 } from './campo.ts';
 import { FormularioCaracteres, ResumenCaracteres, gruposApuntados } from './caracteres.tsx';
@@ -55,12 +62,16 @@ import type { Instalacion } from './instalar.ts';
 import {
   Aviso,
   BuscadorTaxon,
+  Contador,
   ContextoPublico,
   Curvas,
+  cuando,
+  ETIQUETA,
   Gps,
   Hoja,
   Icono,
   Petirrojo,
+  Segmentos,
   SiteFooter,
   dia,
   hora,
@@ -70,8 +81,10 @@ import {
 } from './piezas.tsx';
 import type { Eleccion } from './piezas.tsx';
 import { PanelBirdnet } from './birdnet/panel.tsx';
+import { ponerSol, solPuesto } from './sol.ts';
+import { fragmentoDe } from './birdnet/logica.ts';
 import { PantallaNube, resumenSinc, useEstadoSinc } from './pantalla-nube.tsx';
-import { alRecibir, arrancar as arrancarSinc, avisarDeCambio, medioVisible, traerOriginal } from './sinc/servicio.ts';
+import { alRecibir, arrancar as arrancarSinc, avisarDeCambio, traerOriginal } from './sinc/servicio.ts';
 import { configuracion as configuracionNube, vinculo as vinculoNube } from './sinc/sesion.ts';
 import * as mudanza from './mudanza.ts';
 import { describir as describirComprobacion } from './mudanza-logica.ts';
@@ -79,38 +92,14 @@ import { PanelImagen } from './imagen/panel.tsx';
 import { PantallaMapa } from './pantalla-mapa.tsx';
 import type { PuntoMapa } from './pantalla-mapa.tsx';
 import { PantallaFicha } from './pantalla-ficha.tsx';
+import { PantallaLibreta, guardarFiltros, leerFiltros } from './pantalla-libreta.tsx';
+import type { Filtros } from './libreta.ts';
 import { PantallaModelos } from './pantalla-modelos.tsx';
 import { PantallaSeries } from './pantalla-series.tsx';
 import type { SemillaSerie } from './pantalla-series.tsx';
 import { asegurarTaxones, versionArbol } from './taxones.ts';
+import { Visor, useMedio } from './visor.tsx';
 
-const ETIQUETA: Record<Sensibilidad, string> = {
-  publico: 'Pública',
-  difuso_1km: 'Difusa 1 km',
-  difuso_10km: 'Difusa 10 km',
-  retenido: 'Retenida',
-};
-
-/** Una URL de objeto para un medio, revocada al desmontar o al cambiar de hash. Lo mejor que
- * haya en el aparato: el fichero propio, el original bajado de la nube o su miniatura
- * (sinc/servicio.ts). `origen` dice cuál, para ofrecer traer el original. */
-function useMedio(hash: string, version = 0): { url: string | null; origen: 'local' | 'nube' | 'mini' | null } {
-  const [medio, setMedio] = useState<{ url: string | null; origen: 'local' | 'nube' | 'mini' | null }>({ url: null, origen: null });
-  useEffect(() => {
-    let vivo = true;
-    let actual: string | null = null;
-    void medioVisible(hash).then((m) => {
-      if (!vivo) return;
-      actual = m ? URL.createObjectURL(m.fichero) : null;
-      setMedio({ url: actual, origen: m?.origen ?? null });
-    });
-    return () => {
-      vivo = false;
-      if (actual) URL.revokeObjectURL(actual);
-    };
-  }, [hash, version]);
-  return medio;
-}
 
 function useUrlMedio(hash: string): string | null {
   return useMedio(hash).url;
@@ -122,18 +111,27 @@ function Miniatura({ hash, grande = false }: { hash: string; grande?: boolean })
   return url ? <img className={clase} src={url} alt="" /> : <span className={`${clase} vacia`} />;
 }
 
-/** La foto en el detalle. En el ordenador lo que hay al principio es la miniatura: el original
- * se trae al pedirlo, que es cuando se va a mirar con la guía al lado. */
-function FotoGrande({ hash }: { hash: string }) {
+/** La foto en el detalle: se abre en el visor, donde se amplía y se compara con otra. En el
+ * ordenador lo que hay al principio es la miniatura: el original se trae al pedirlo. */
+function FotoGrande({ hash, numero, total, abrir }: { hash: string; numero: number; total: number; abrir: () => void }) {
   const [version, setVersion] = useState(0);
   const [trayendo, setTrayendo] = useState(false);
   const { url, origen } = useMedio(hash, version);
   return (
     <figure className="foto-grande">
       {url ? (
-        <a href={url} target="_blank" rel="noopener noreferrer">
-          <img className="foto grande" src={url} alt="Foto de la observación" />
-        </a>
+        <button
+          type="button"
+          className="abrir-foto"
+          // El foco en la foto antes de abrir: al cerrar el visor se vuelve aquí, también en los
+          // navegadores que no enfocan un botón al tocarlo.
+          onClick={(e) => {
+            e.currentTarget.focus();
+            abrir();
+          }}
+          aria-label={`Ampliar la foto ${numero} de ${total}`}>
+          <img className="foto grande" src={url} alt="" />
+        </button>
       ) : (
         <span className="foto grande vacia" />
       )}
@@ -171,130 +169,52 @@ function Sonido({ hash }: { hash: string }) {
   );
 }
 
-const mmss = (s: number) =>
-  `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-
-/** Grabar un sonido en la hoja de observación: parado, grabando o hecho. La grabación no se
- * guarda hasta que se guarda la observación; si se cierra la hoja, se pierde, como la foto. */
-function Grabador({
-  sonido,
-  cambiar,
-}: {
-  sonido: Grabacion | null;
-  cambiar: (g: Grabacion | null) => void;
-}) {
-  const grabadora = useRef<Grabadora | null>(null);
-  const [grabando, setGrabando] = useState(false);
-  const [segundos, setSegundos] = useState(0);
-  const [nivel, setNivel] = useState(0);
-  const [error, setError] = useState<string | null>(null);
-  const [url, setUrl] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!grabando) return;
-    const t = setInterval(() => {
-      setSegundos(grabadora.current?.segundos() ?? 0);
-      setNivel(grabadora.current?.nivel() ?? 0);
-    }, 200);
-    return () => clearInterval(t);
-  }, [grabando]);
-
-  useEffect(() => {
-    if (!sonido) {
-      setUrl(null);
-      return;
-    }
-    const u = URL.createObjectURL(sonido.blob);
-    setUrl(u);
-    return () => URL.revokeObjectURL(u);
-  }, [sonido]);
-
-  // Si la hoja se cierra a media grabación, hay que soltar el micrófono.
-  useEffect(
-    () => () => {
-      void grabadora.current?.descartar();
-      grabadora.current = null;
-    },
-    [],
-  );
-
-  const parar = async () => {
-    const g = grabadora.current;
-    if (!g) return;
-    grabadora.current = null;
-    setGrabando(false);
-    try {
-      cambiar(await g.parar());
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  };
-
-  const empezar = async () => {
-    setError(null);
-    try {
-      const g = await grabar(() => void parar());
-      grabadora.current = g;
-      setSegundos(0);
-      setGrabando(true);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  };
-
-  // Sin `mediaDevices` el botón no puede hacer nada, pero esfumarse sin decirlo es el fallo del
-  // mapa mudo otra vez: parece que el cuaderno no graba, y lo que pasa es que el navegador no da
-  // micrófono fuera de un contexto seguro. Vale la pena el aviso aunque casi nadie lo vea.
-  if (!hayMicrofono())
-    return (
-      <div className="grabador">
-        <Aviso tono="flojo">
-          Aquí no se graba: este navegador solo da el micrófono en un contexto seguro,{' '}
-          <code>https://</code> o <code>localhost</code>. Instalado desde la dirección de siempre,
-          sí.
-        </Aviso>
-      </div>
-    );
-
+/** Oír solo el trozo de un audio que apoya una predicción: del segundo `inicio` al `fin`, y se
+ * para. El audio es el original, sin recortar ni tocar; aquí solo se mueve la aguja. */
+function Fragmento({ hash, inicio, fin }: { hash: string; inicio: number; fin: number }) {
+  const { url } = useMedio(hash);
+  const audio = useRef<HTMLAudioElement>(null);
+  const [sonando, setSonando] = useState(false);
+  if (!url) return null;
+  const tramo = `${String(inicio).replace('.', ',')}–${String(fin).replace('.', ',')} s`;
   return (
-    <div className="grabador">
-      {grabando ? (
-        <div className="grabando">
-          <span className="punto" />
-          <span className="tiempo">{mmss(segundos)}</span>
-          <span className="nivel">
-            <span style={{ width: `${Math.min(100, Math.round(nivel * 300))}%` }} />
-          </span>
-          <button type="button" className="secundario compacto" onClick={() => void parar()}>
-            <Icono n="parar" tam={18} />
-            Parar
-          </button>
-        </div>
-      ) : sonido ? (
-        <div className="hecho">
-          {url && <audio controls preload="metadata" src={url} />}
-          <button
-            type="button"
-            className="icono"
-            onClick={() => cambiar(null)}
-            aria-label="Quitar el sonido"
-          >
-            <Icono n="cerrar" tam={18} />
-          </button>
-        </div>
-      ) : (
-        <button type="button" className="secundario" onClick={() => void empezar()}>
-          <Icono n="micro" tam={20} />
-          Grabar sonido
-        </button>
-      )}
-      {error !== null && <Aviso tono="mal">{error}</Aviso>}
-    </div>
+    <>
+      <button
+        type="button"
+        className="secundario compacto"
+        onClick={() => {
+          const a = audio.current;
+          if (!a) return;
+          if (sonando) return a.pause();
+          a.currentTime = inicio;
+          void a.play().catch(() => setSonando(false));
+        }}
+      >
+        <Icono n={sonando ? 'parar' : 'micro'} tam={18} />
+        {sonando ? `Parar · ${tramo}` : `Oír el fragmento ${tramo}`}
+      </button>
+      <audio
+        ref={audio}
+        src={url}
+        preload="auto"
+        onPlay={() => setSonando(true)}
+        onPause={() => setSonando(false)}
+        onEnded={() => setSonando(false)}
+        onTimeUpdate={(e) => {
+          if (e.currentTarget.currentTime >= fin) e.currentTarget.pause();
+        }}
+      />
+    </>
   );
 }
 
-/** Las hipótesis de una observación, de modelos y de personas, con aceptar y rechazar; y la
- * entrada de una determinación nueva. La confianza del modelo se muestra tal cual (ADR §1.6). */
+/** «Cinclus cinclus_Mirlo acuático», como etiqueta BirdNET, dicho para leer. */
+const legible = (etiqueta: string) => etiqueta.replace('_', ' · ');
+
+/** Las hipótesis de una observación, de modelos y de personas: proponer con la guía y el motivo,
+ * aceptar, descartar diciendo por qué, y el historial de quién hizo qué y cuándo. Nada se borra:
+ * rectificar es descartar una y proponer otra. La confianza del modelo se muestra tal cual
+ * (ADR §1.6), y una hipótesis no pasa a determinación si nadie la acepta. */
 function Hipotesis({
   o,
   observador,
@@ -306,6 +226,9 @@ function Hipotesis({
 }) {
   const [nueva, setNueva] = useState(false);
   const [eleccion, setEleccion] = useState<Eleccion | null>(null);
+  const [referencia, setReferencia] = useState('');
+  const [motivo, setMotivo] = useState('');
+  const [descartando, setDescartando] = useState<{ id: string; motivo: string } | null>(null);
   const [ocupado, setOcupado] = useState(false);
 
   const correr = (p: Promise<unknown>) => {
@@ -315,17 +238,19 @@ function Hipotesis({
         setOcupado(false);
         setNueva(false);
         setEleccion(null);
+        setReferencia('');
+        setMotivo('');
+        setDescartando(null);
         hecho();
       },
       () => setOcupado(false),
     );
   };
 
-  // Determinar es elegir del árbol; escribir un texto libre es proponer. Un literal sin taxón
-  // aceptado sería una determinación que no se puede exportar como tal (restricción 3): entra
-  // como hipótesis y se acepta con el botón de aceptar, que es un acto aparte y visible.
+  // Determinar es elegir del árbol y aceptar; escribir un nombre libre es proponer. Un literal sin
+  // taxón aceptado sería una determinación que no se puede exportar como tal (restricción 3).
   const conTaxon = eleccion?.taxon !== undefined;
-  const determinar = () => {
+  const proponer = (aceptar: boolean) => {
     if (!eleccion) return;
     correr(
       proponerIdentificacion(observador, {
@@ -333,95 +258,243 @@ function Hipotesis({
         nombre: eleccion.nombre,
         taxon: eleccion.taxon,
         versionArbol: eleccion.taxon ? versionArbol() : undefined,
-        aceptar: conTaxon,
+        referencia: referencia.trim() || undefined,
+        observaciones: motivo.trim() || undefined,
+        aceptar,
       }),
     );
   };
 
   const quien = (i: Identificacion) =>
     i.modeloVersion ? `${i.por} ${i.modeloVersion} · ${porcentaje(i.confianza)}` : i.por;
+  const nombreDe = (i: Identificacion) => i.cientifico ?? i.literal;
+  const vivas = o.identificaciones.filter((i) => i.estado !== 'rejected');
+  const actos = o.identificaciones
+    .flatMap((i) => i.actos.map((a) => ({ a, i })))
+    .sort((x, y) => x.a.cuando.localeCompare(y.a.cuando));
 
   return (
     <section className="hipotesis">
       <div className="campo">
         <span>Identificación</span>
-        {o.identificaciones.length === 0 && !nueva && (
-          <p className="tenue">Sin determinar. Sale como «unidentified» en la exportación.</p>
+        {!o.determinacion && (
+          <p className="tenue">
+            {vivas.length === 0
+              ? 'Sin identificar. Puede quedarse así: en la exportación sale como «unidentified».'
+              : 'Sin determinar todavía: una hipótesis no cuenta como determinación hasta que alguien la acepta.'}
+          </p>
         )}
         {o.identificaciones.length > 0 && (
           <ul>
-            {o.identificaciones.map((i) => (
-              <li key={i.id} className={`hipotesis-fila ${i.estado}`}>
-                <span className="hipotesis-texto">
-                  <strong>
-                    {i.calificador && `${i.calificador} `}
-                    <i>{i.cientifico ?? i.literal}</i>
-                  </strong>
-                  {i.cientifico && i.literal !== i.cientifico && (
-                    <span className="tenue">{i.literal}</span>
-                  )}
-                  <span className="tenue menudo">{quien(i)}</span>
-                </span>
-                {i.estado === 'rejected' ? (
-                  <span className="etiqueta mal">Rechazada</span>
-                ) : (
-                  <span className="botones compactos">
-                    {i.estado === 'accepted' && <span className="etiqueta bien">Aceptada</span>}
-                    <button
-                      type="button"
-                      className="icono"
-                      disabled={ocupado || o.retractada}
-                      onClick={() => correr(rechazarIdentificacion(i.id))}
-                      aria-label="Rechazar"
-                    >
-                      <Icono n="cerrar" tam={18} />
-                    </button>
-                    {i.estado !== 'accepted' && (
-                      <button
-                        type="button"
-                        className="icono"
-                        disabled={ocupado || o.retractada}
-                        onClick={() => correr(aceptarIdentificacion(i.id))}
-                        aria-label="Aceptar"
-                      >
-                        <Icono n="ok" tam={18} />
-                      </button>
+            {o.identificaciones.map((i) => {
+              const propuesta = i.motivoPropuesta ?? (i.estado === 'rejected' ? undefined : i.observaciones);
+              const descarte = [...i.actos].reverse().find((a) => a.acto === 'rechazada');
+              const sonido = i.medioId ? o.medios.find((m) => m.id === i.medioId && m.tipo === 'Sound') : undefined;
+              const fragmento = sonido ? fragmentoDe(i.observaciones ?? i.motivoPropuesta) : null;
+              const otras = (i.topK ?? []).filter((k) => k.etiqueta !== i.literal);
+              const yaPropuestas = new Set(o.identificaciones.map((x) => x.literal));
+              return (
+                <li key={i.id} className={`hipotesis-fila ${i.estado}`}>
+                  <div className="hipotesis-texto">
+                    <span className="hipotesis-nombre">
+                      <strong>
+                        {i.calificador && `${i.calificador} `}
+                        <i>{legible(nombreDe(i))}</i>
+                      </strong>
+                      {i.estado === 'accepted' && <span className="etiqueta bien">Determinación</span>}
+                      {i.modeloVersion && <span className="etiqueta">Predicción de modelo</span>}
+                      {i.estado === 'unverified' && <span className="etiqueta">Sin aceptar</span>}
+                      {i.estado === 'rejected' && <span className="etiqueta mal">Descartada</span>}
+                    </span>
+                    {i.cientifico && i.literal !== i.cientifico && <span className="tenue">{i.literal}</span>}
+                    <span className="tenue apunte">
+                      {quien(i)}
+                      {i.fecha ? ` · ${cuando(i.fecha)}` : ''}
+                    </span>
+                    {i.referencia && <span className="hipotesis-guia">{i.referencia}</span>}
+                    {propuesta &&
+                      (i.modeloVersion ? (
+                        // Lo que dice un modelo de sí mismo es un dato técnico, no la razón de una persona.
+                        <span className="tenue apunte">{propuesta}</span>
+                      ) : (
+                        <span className="hipotesis-motivo">«{propuesta}»</span>
+                      ))}
+                    {sonido && fragmento && i.estado !== 'rejected' && (
+                      <span className="hipotesis-fragmento">
+                        <Fragmento hash={sonido.hash} inicio={fragmento.inicio} fin={fragmento.fin} />
+                      </span>
                     )}
-                  </span>
-                )}
-              </li>
-            ))}
+                    {otras.length > 0 && i.estado !== 'rejected' && (
+                      <div className="alternativas">
+                        <span className="tenue apunte">Lo que el modelo puso detrás:</span>
+                        <ul>
+                          {otras.map((k) => (
+                            <li key={k.etiqueta}>
+                              <span>
+                                <i>{legible(k.etiqueta)}</i> <span className="tenue">{porcentaje(k.confianza)}</span>
+                              </span>
+                              {!yaPropuestas.has(k.etiqueta) && !o.retractada && (
+                                <button
+                                  type="button"
+                                  className="secundario compacto"
+                                  disabled={ocupado}
+                                  aria-label={`Proponer ${legible(k.etiqueta)}`}
+                                  onClick={() =>
+                                    correr(
+                                      proponerIdentificacion(observador, {
+                                        ocurrenciaId: o.id,
+                                        nombre: k.etiqueta,
+                                        observaciones: `Alternativa de ${i.por} ${i.modeloVersion ?? ''} con ${porcentaje(k.confianza)}`,
+                                        aceptar: false,
+                                      }),
+                                    )
+                                  }
+                                >
+                                  Proponer
+                                </button>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                    {i.estado === 'rejected' && (
+                      <span className="tenue apunte">
+                        Descartada{descarte ? ` el ${cuando(descarte.cuando)}` : ''}
+                        {i.motivoDescarte ? `: «${i.motivoDescarte}»` : ''}
+                      </span>
+                    )}
+                  </div>
+                  {i.estado !== 'rejected' &&
+                    !o.retractada &&
+                    (descartando?.id === i.id ? (
+                      <div className="hipotesis-descarte">
+                        <label>
+                          <span>Por qué se descarta</span>
+                          <input
+                            value={descartando.motivo}
+                            onChange={(e) => setDescartando({ id: i.id, motivo: e.target.value })}
+                            placeholder="Por qué se descarta (opcional)"
+                            autoFocus
+                          />
+                        </label>
+                        <div className="botones">
+                          <button type="button" className="secundario compacto" onClick={() => setDescartando(null)}>
+                            Volver
+                          </button>
+                          <button
+                            type="button"
+                            className="secundario compacto"
+                            disabled={ocupado}
+                            onClick={() => correr(rechazarIdentificacion(i.id, descartando.motivo.trim() || undefined))}
+                          >
+                            Descartar hipótesis
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="botones hipotesis-actos">
+                        <button
+                          type="button"
+                          className="secundario compacto"
+                          disabled={ocupado}
+                          onClick={() => setDescartando({ id: i.id, motivo: '' })}
+                        >
+                          Descartar
+                        </button>
+                        {i.estado !== 'accepted' && (
+                          <button
+                            type="button"
+                            className="secundario compacto"
+                            disabled={ocupado}
+                            onClick={() => correr(aceptarIdentificacion(i.id))}
+                          >
+                            <Icono n="ok" tam={18} />
+                            Aceptar
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                </li>
+              );
+            })}
           </ul>
         )}
         {nueva ? (
-          <>
+          <div className="hipotesis-nueva">
             <BuscadorTaxon valor={eleccion} cambiar={setEleccion} autoFocus />
+            <label>
+              <span>Guía y página</span>
+              <input
+                value={referencia}
+                onChange={(e) => setReferencia(e.target.value)}
+                placeholder="Guía de campo, clave o lámina, con su página"
+              />
+            </label>
+            <label>
+              <span>Por qué</span>
+              <textarea
+                rows={2}
+                value={motivo}
+                onChange={(e) => setMotivo(e.target.value)}
+                placeholder="Qué caracteres lo apoyan, y cuáles no encajan"
+              />
+            </label>
             <div className="botones">
               <button type="button" className="secundario" onClick={() => setNueva(false)}>
                 Volver
               </button>
               <button
                 type="button"
-                className="primario"
+                className={conTaxon ? 'secundario' : 'primario'}
                 disabled={!eleccion || ocupado}
-                onClick={determinar}
+                onClick={() => proponer(false)}
               >
-                <Icono n="etiqueta" tam={18} />
-                {conTaxon ? 'Determinar' : 'Proponer'}
+                Guardar como hipótesis
               </button>
+              {conTaxon && (
+                <button type="button" className="primario" disabled={ocupado} onClick={() => proponer(true)}>
+                  <Icono n="etiqueta" tam={18} />
+                  Determinar
+                </button>
+              )}
             </div>
-          </>
+          </div>
         ) : (
           !o.retractada && (
-            <button
-              type="button"
-              className="secundario compacto"
-              onClick={() => setNueva(true)}
-            >
+            <button type="button" className="secundario" onClick={() => setNueva(true)}>
               <Icono n="etiqueta" tam={18} />
-              {o.determinacion ? 'Otra determinación' : 'Determinar'}
+              Añadir hipótesis
             </button>
           )
+        )}
+        {actos.length > 0 && (
+          <details className="plegable historial-plegable">
+            <summary>
+              Historial <small>{plural(actos.length, 'acto', 'actos')}</small>
+            </summary>
+            <ol className="historial">
+              {actos.map(({ a, i }, k) => (
+                <li key={`${a.identificacionId}-${a.acto}-${k}`}>
+                  <span className="tenue apunte">{cuando(a.cuando)}</span>
+                  <span>
+                    {a.acto === 'propuesta' ? (
+                      <>
+                        {quien(i)} propuso <i>{nombreDe(i)}</i>.
+                      </>
+                    ) : (
+                      <>
+                        Se {a.acto === 'aceptada' ? 'aceptó' : 'descartó'} <i>{nombreDe(i)}</i> desde el aparato{' '}
+                        <code>{a.aparato}</code>.
+                      </>
+                    )}
+                    {a.acto === 'propuesta' && i.referencia ? ` ${i.referencia}.` : ''}
+                    {a.motivo ? ` «${a.motivo}»` : ''}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </details>
         )}
       </div>
     </section>
@@ -512,6 +585,30 @@ function Restaurador({
         }}
       />
     </>
+  );
+}
+
+/** El modo de sol, a mano. Propuesta reversible: ver sol.ts. */
+function InterruptorSol() {
+  const [puesto, setPuesto] = useState(solPuesto);
+  return (
+    <section className="lista sol-interruptor">
+      <button
+        type="button"
+        className="secundario"
+        aria-pressed={puesto}
+        onClick={() => {
+          ponerSol(!puesto);
+          setPuesto(!puesto);
+        }}
+      >
+        <Icono n="sol" tam={18} />
+        {puesto ? 'Modo de sol: puesto' : 'Modo de sol'}
+      </button>
+      <p className="tenue apunte">
+        Negro sobre blanco, para leer con el sol de cara. Es de este aparato y se quita igual.
+      </p>
+    </section>
   );
 }
 
@@ -713,61 +810,6 @@ function AvisoMudanza({ nombre }: { nombre: string }) {
   );
 }
 
-function Contador({
-  valor,
-  cambiar,
-}: {
-  valor: number | null;
-  cambiar: (v: number | null) => void;
-}) {
-  const n = valor ?? 0;
-  return (
-    <div className="contador">
-      <button
-        type="button"
-        onClick={() => cambiar(n <= 1 ? null : n - 1)}
-        disabled={valor === null}
-        aria-label="Uno menos"
-      >
-        −
-      </button>
-      <input
-        inputMode="numeric"
-        pattern="[0-9]*"
-        value={valor === null ? '' : String(valor)}
-        placeholder="—"
-        onChange={(e) => {
-          const v = Number.parseInt(e.target.value, 10);
-          cambiar(Number.isInteger(v) && v > 0 ? v : null);
-        }}
-        aria-label="Cuántos"
-      />
-      <button type="button" onClick={() => cambiar(n + 1)} aria-label="Uno más">
-        +
-      </button>
-    </div>
-  );
-}
-
-function Segmentos({ valor, cambiar }: { valor: Sensibilidad; cambiar: (v: Sensibilidad) => void }) {
-  return (
-    <div className="segmentos" role="radiogroup" aria-label="Posición pública">
-      {SENSIBILIDADES.map((s) => (
-        <button
-          key={s}
-          type="button"
-          role="radio"
-          aria-checked={valor === s}
-          className={valor === s ? 'activo' : undefined}
-          onClick={() => cambiar(s)}
-        >
-          {ETIQUETA[s]}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 // --- Alta -------------------------------------------------------------------------------
 
 function Alta({ hecho, nube }: { hecho: () => void; nube: () => void }) {
@@ -866,8 +908,13 @@ function Inicio({
   modelos,
   nube,
   recargar,
+  registrar,
+  avisoBorrador,
+  libreta,
 }: {
   campo: EstadoCampo;
+  /** Hojear y buscar en el cuaderno entero. */
+  libreta: () => void;
   nube: () => void;
   instalacion: Instalacion;
   abrir: () => void;
@@ -876,6 +923,8 @@ function Inicio({
   mapa: () => void;
   modelos: () => void;
   recargar: () => void;
+  registrar: () => void;
+  avisoBorrador: React.ReactNode;
 }) {
   const [localidad, setLocalidad] = useState('');
   const [empezando, setEmpezando] = useState(false);
@@ -915,6 +964,13 @@ function Inicio({
       <AvisoSoloLectura />
       <AvisoMudanza nombre={cuaderno.nombre} />
 
+      {/* Lo primero es apuntar. Sin salida abierta se abre una sola; el lugar se pone después. */}
+      <button type="button" className="registrar" onClick={registrar}>
+        <Icono n="mas" tam={24} />
+        Registrar observación
+      </button>
+      {avisoBorrador}
+
       {campo.abierta ? (
         <button type="button" className="tarjeta abierta" onClick={abrir}>
           <span className="tarjeta-texto">
@@ -937,7 +993,7 @@ function Inicio({
           }}
         >
           <label>
-            <span>Nueva salida</span>
+            <span>Empezar una salida con su lugar</span>
             <input
               value={localidad}
               onChange={(e) => setLocalidad(e.target.value)}
@@ -945,12 +1001,23 @@ function Inicio({
               enterKeyHint="go"
             />
           </label>
-          <button type="submit" className="primario" disabled={empezando}>
-            <Icono n="mas" tam={20} />
+          <button type="submit" className="secundario" disabled={empezando}>
             Empezar salida
           </button>
         </form>
       )}
+
+      <button type="button" className="tarjeta series libreta-entrada" onClick={libreta}>
+        <span className="tarjeta-texto">
+          <span className="etiqueta">Libreta</span>
+          <strong>Hojear y buscar en el cuaderno</strong>
+          <span className="tenue">
+            {plural(campo.salidas.reduce((n, s) => n + s.observaciones, 0), 'observación', 'observaciones')} en{' '}
+            {plural(campo.salidas.length, 'salida', 'salidas')}
+          </span>
+        </span>
+        <Icono n="flecha" />
+      </button>
 
       <button type="button" className="tarjeta series" onClick={series}>
         <span className="tarjeta-texto">
@@ -1014,6 +1081,8 @@ function Inicio({
       </section>
 
       <CopiaSeguridad nombre={cuaderno.nombre} recargar={recargar} />
+
+      <InterruptorSol />
 
       <p className="pie">
         <a href="#/conformidad">Diagnóstico del almacén</a>
@@ -1125,9 +1194,13 @@ function TarjetaObservacion({
             ))}
           </span>
         )}
-        <code className="donde">
-          {o.latitud.toFixed(5)}, {o.longitud.toFixed(5)} · ±{o.precisionM.toFixed(0)} m
-        </code>
+        {o.latitud !== undefined && o.longitud !== undefined ? (
+          <code className="donde">
+            {o.latitud.toFixed(5)}, {o.longitud.toFixed(5)} · ±{(o.precisionM ?? 0).toFixed(0)} m
+          </code>
+        ) : (
+          <span className="donde tenue">Sin posición</span>
+        )}
       </button>
     </li>
   );
@@ -1158,17 +1231,22 @@ function PantallaSalida({
   nuevaNota,
   abrirDetalle,
   verMapa,
+  avisoBorrador,
+  guardado,
 }: {
   campo: EstadoCampo;
   gps: EstadoGps;
   volver: () => void;
   recargar: () => void;
-  nuevaObservacion: () => void;
+  nuevaObservacion: (modo: ModoCaptura, fotos?: readonly Blob[]) => void;
   nuevaNota: () => void;
   abrirDetalle: (o: Observacion) => void;
   verMapa: () => void;
+  avisoBorrador: React.ReactNode;
+  guardado: React.ReactNode;
 }) {
   const [cerrando, setCerrando] = useState(false);
+  const [lugar, setLugar] = useState<string | null>(null);
   const salida = campo.salida;
   if (!salida) return null;
   const abierta = !salida.cerrada;
@@ -1192,13 +1270,49 @@ function PantallaSalida({
         </button>
       </header>
       <AvisoSoloLectura />
+      {lugar === null ? (
+        <button type="button" className="enlace poner-lugar" onClick={() => setLugar(salida.localidad ?? '')}>
+          <Icono n="lapiz" tam={16} />
+          {salida.localidad ? 'Cambiar el lugar' : 'Poner lugar a esta salida'}
+        </button>
+      ) : (
+        <form
+          className="confirmar poner-lugar-hoja"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void enmendarSalida(salida.id, { localidad: lugar.trim() }).then(() => {
+              setLugar(null);
+              recargar();
+            });
+          }}
+        >
+          <label>
+            <span>Dónde fue</span>
+            <input value={lugar} onChange={(e) => setLugar(e.target.value)} placeholder="Hayedo de la Zamina, Vega de Pas…" autoFocus />
+          </label>
+          <div className="botones">
+            <button type="button" className="secundario" onClick={() => setLugar(null)}>
+              Volver
+            </button>
+            <button type="submit" className="primario" disabled={lugar.trim() === (salida.localidad ?? '')}>
+              Guardar lugar
+            </button>
+          </div>
+        </form>
+      )}
       {abierta && <Gps gps={gps} />}
+      {guardado}
+      {avisoBorrador}
 
       {entradas.length === 0 ? (
         <div className="vacio grande">
           <Curvas tam={56} />
           <p>Nada apuntado todavía.</p>
-          {abierta && <p className="tenue">Con posición, la observación se guarda con ella.</p>}
+          {abierta && (
+            <p className="tenue">
+              Empieza por una foto, un audio o unas palabras. La posición se guarda si la hay.
+            </p>
+          )}
         </div>
       ) : (
         <ul className="linea">
@@ -1244,186 +1358,45 @@ function PantallaSalida({
             </div>
           </div>
         ) : (
-          <button
-            type="button"
-            className="fantasma cerrar-salida"
-            onClick={() => setCerrando(true)}
-          >
-            Cerrar salida
-          </button>
+          <div className="botones bajo-linea">
+            <button type="button" className="fantasma" onClick={nuevaNota}>
+              <Icono n="pluma" tam={18} />
+              Nota de paisaje
+            </button>
+            <button type="button" className="fantasma cerrar-salida" onClick={() => setCerrando(true)}>
+              Cerrar salida
+            </button>
+          </div>
         ))}
 
       {abierta && (
-        <nav className="acciones">
-          <button type="button" className="secundario" onClick={nuevaNota}>
-            <Icono n="pluma" tam={20} />
-            Nota
+        <nav className="acciones pulgar" aria-label="Nueva observación">
+          <label className="pulgar-boton">
+            <Icono n="camara" tam={26} />
+            <span>Foto</span>
+            <input
+              type="file"
+              accept="image/*"
+              capture="environment"
+              data-captura="camara"
+              onChange={(e) => {
+                const fotos = [...(e.target.files ?? [])];
+                e.target.value = '';
+                if (fotos.length > 0) nuevaObservacion('foto', fotos);
+              }}
+            />
+          </label>
+          <button type="button" className="pulgar-boton" onClick={() => nuevaObservacion('audio')}>
+            <Icono n="micro" tam={26} />
+            <span>Audio</span>
           </button>
-          <button type="button" className="primario" onClick={nuevaObservacion}>
-            <Icono n="mas" tam={22} />
-            Observación
+          <button type="button" className="pulgar-boton" onClick={() => nuevaObservacion('texto')}>
+            <Icono n="pluma" tam={26} />
+            <span>Texto</span>
           </button>
         </nav>
       )}
     </>
-  );
-}
-
-// --- Hoja: observación ------------------------------------------------------------------
-
-function HojaObservacion({
-  salidaId,
-  observador,
-  gps,
-  hecho,
-  cancelar,
-}: {
-  salidaId: string;
-  observador: string;
-  gps: EstadoGps;
-  hecho: () => void;
-  cancelar: () => void;
-}) {
-  const [eleccion, setEleccion] = useState<Eleccion | null>(null);
-  const [comentario, setComentario] = useState('');
-  const [cuantos, setCuantos] = useState<number | null>(null);
-  const [foto, setFoto] = useState<File | null>(null);
-  const [sonido, setSonido] = useState<Grabacion | null>(null);
-  const [vista, setVista] = useState<string | null>(null);
-  const [sensibilidad, setSensibilidad] = useState<Sensibilidad>('publico');
-  const [caracteres, setCaracteres] = useState<PropiedadesDinamicas>({});
-  const [guardando, setGuardando] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!foto) {
-      setVista(null);
-      return;
-    }
-    const u = URL.createObjectURL(foto);
-    setVista(u);
-    return () => URL.revokeObjectURL(u);
-  }, [foto]);
-
-  const hayArreglo = gps.clase === 'arreglo';
-
-  const guardar = () => {
-    if (gps.clase !== 'arreglo') return;
-    setGuardando(true);
-    setError(null);
-    void anotar({
-      salidaId,
-      observador,
-      posicion: gps.posicion,
-      comentario: comentario.trim() || undefined,
-      cuantos: cuantos ?? undefined,
-      caracteres,
-      foto: foto ?? undefined,
-      sonido: sonido
-        ? { blob: sonido.blob, empezadaEn: sonido.empezadaEn, ajustes: sonido.ajustes }
-        : undefined,
-    })
-      .then(async (id) => {
-        // Una elección del árbol sí es una determinación humana y se acepta de una vez: quien
-        // mira es quien identifica. Un texto libre no. «Petirrojo» no es un nombre científico y
-        // sin taxón no hay nada que aceptar, así que entra como hipótesis y se acepta a mano
-        // cuando alguien la resuelva (restricción 3). Es lo que ya decía el buscador.
-        if (eleccion) {
-          await proponerIdentificacion(observador, {
-            ocurrenciaId: id,
-            nombre: eleccion.nombre,
-            taxon: eleccion.taxon,
-            versionArbol: eleccion.taxon ? versionArbol() : undefined,
-            aceptar: eleccion.taxon !== undefined,
-          });
-        }
-        if (sensibilidad !== 'publico') await fijarSensibilidad(id, sensibilidad);
-      })
-      .then(hecho, (e: unknown) => {
-        setGuardando(false);
-        setError(e instanceof Error ? e.message : String(e));
-      });
-  };
-
-  return (
-    <Hoja
-      titulo="Observación"
-      cerrar={cancelar}
-      sinGuardar={eleccion !== null || comentario.trim() !== '' || cuantos !== null || foto !== null || sonido !== null || Object.keys(caracteres).length > 0}
-      pie={
-        <>
-          {error !== null && <Aviso tono="mal">{error}</Aviso>}
-          {!hayArreglo && (
-            <p className="ayuda">
-              Sin posición no se guarda una observación: la incertidumbre de la coordenada es
-              obligatoria y no se inventa. Si no llega el arreglo, apunta una nota.
-            </p>
-          )}
-          <button
-            type="button"
-            className="primario"
-            disabled={!hayArreglo || guardando}
-            onClick={guardar}
-          >
-            <Icono n="ok" tam={20} />
-            {guardando ? 'Guardando…' : 'Guardar observación'}
-          </button>
-        </>
-      }
-    >
-      <Gps gps={gps} grande />
-
-      <div className="campo">
-        <span>Qué es</span>
-        <BuscadorTaxon valor={eleccion} cambiar={setEleccion} autoFocus />
-      </div>
-
-      <label>
-        <span>Qué ves</span>
-        <textarea
-          value={comentario}
-          onChange={(e) => setComentario(e.target.value)}
-          rows={2}
-          placeholder="Bajo el puente, cantando…"
-        />
-      </label>
-
-      <Grabador sonido={sonido} cambiar={setSonido} />
-
-      <div className="dos">
-        <div className="campo">
-          <span>Cuántos</span>
-          <Contador valor={cuantos} cambiar={setCuantos} />
-        </div>
-        <label className={`tesela ${vista ? 'con-foto' : ''}`}>
-          <input
-            type="file"
-            accept="image/*"
-            capture="environment"
-            onChange={(e) => setFoto(e.target.files?.[0] ?? null)}
-          />
-          {vista ? (
-            <img src={vista} alt="" />
-          ) : (
-            <>
-              <Icono n="camara" tam={26} />
-              <span>Foto</span>
-            </>
-          )}
-        </label>
-      </div>
-
-      <FormularioCaracteres valor={caracteres} cambiar={setCaracteres} />
-
-      <div className="campo">
-        <span>Posición pública</span>
-        <Segmentos valor={sensibilidad} cambiar={setSensibilidad} />
-        <small>
-          Solo afecta a la exportación y a la sincronización; aquí la coordenada se guarda tal
-          cual. Para nidos de rapaces, orquídeas y lo que no deba salir con precisión.
-        </small>
-      </div>
-    </Hoja>
   );
 }
 
@@ -1526,6 +1499,157 @@ function NotasDeObservacion({ o, notas, salidaId, hecho }: { o: Observacion; not
   );
 }
 
+const aLocal = (iso?: string): string => {
+  const d = iso ? new Date(iso) : new Date();
+  if (Number.isNaN(d.getTime())) return '';
+  const dd = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${dd(d.getMonth() + 1)}-${dd(d.getDate())}T${dd(d.getHours())}:${dd(d.getMinutes())}`;
+};
+const decimal = (s: string): number => Number(s.trim().replace(',', '.'));
+
+/** Corregir cuándo se vio, en qué salida va y dónde: lo que el móvil no supo o apuntó mal. La
+ * posición va entera —latitud, longitud y la incertidumbre que tú declaras— o no va: el cuaderno
+ * no se inventa unos metros. Cada cambio es otro suceso; lo anterior sigue en el registro. */
+function CorregirCuandoDonde({
+  o,
+  salidaId,
+  salidas,
+  hecho,
+  movida,
+}: {
+  o: Observacion;
+  salidaId: string;
+  salidas: readonly Salida[];
+  hecho: () => void;
+  movida: () => void;
+}) {
+  const [abierto, setAbierto] = useState(false);
+  const [momento, setMomento] = useState('');
+  const [salida, setSalida] = useState(salidaId);
+  const [lat, setLat] = useState('');
+  const [lon, setLon] = useState('');
+  const [prec, setPrec] = useState('');
+  const [fallo, setFallo] = useState('');
+  const [ocupado, setOcupado] = useState(false);
+
+  const abrir = () => {
+    setMomento(aLocal(o.capturadoEn));
+    setSalida(salidaId);
+    setLat(o.latitud !== undefined ? String(o.latitud).replace('.', ',') : '');
+    setLon(o.longitud !== undefined ? String(o.longitud).replace('.', ',') : '');
+    setPrec(o.precisionM !== undefined ? String(Math.round(o.precisionM)) : '');
+    setFallo('');
+    setAbierto(true);
+  };
+
+  const guardar = async () => {
+    const puestos = [lat, lon, prec].filter((x) => x.trim() !== '').length;
+    let posicion: { latitud: number; longitud: number; precisionM: number } | null | undefined;
+    if (puestos === 0) posicion = o.latitud !== undefined ? null : undefined;
+    else if (puestos < 3) return setFallo('La posición va entera: latitud, longitud y los metros de incertidumbre. O ninguna de las tres.');
+    else {
+      const p = { latitud: decimal(lat), longitud: decimal(lon), precisionM: decimal(prec) };
+      if (!(Math.abs(p.latitud) <= 90)) return setFallo('La latitud va entre −90 y 90, en grados decimales.');
+      if (!(Math.abs(p.longitud) <= 180)) return setFallo('La longitud va entre −180 y 180, en grados decimales.');
+      if (!(p.precisionM > 0)) return setFallo('La incertidumbre son metros, más de cero: cuánto puede haberse ido el punto.');
+      const igual = p.latitud === o.latitud && p.longitud === o.longitud && p.precisionM === Math.round(o.precisionM ?? -1);
+      posicion = igual ? undefined : p;
+    }
+    const cambioMomento = momento !== '' && momento !== aLocal(o.capturadoEn);
+    const cambioSalida = salida !== salidaId;
+    setOcupado(true);
+    try {
+      if (posicion !== undefined) await fijarPosicion(o.id, posicion);
+      if (cambioMomento || cambioSalida) {
+        await recolocarOcurrencia(o.id, {
+          // En UTC, como la escribe la captura: las horas se ordenan como texto.
+          ...(cambioMomento ? { capturadoEn: new Date(momento).toISOString() } : {}),
+          ...(cambioSalida ? { salidaId: salida } : {}),
+        });
+      }
+      setAbierto(false);
+      if (cambioSalida) movida();
+      else hecho();
+    } catch (e) {
+      setFallo(`No se ha podido guardar: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setOcupado(false);
+    }
+  };
+
+  if (!abierto) {
+    return (
+      <button type="button" className="secundario corregir-donde" onClick={abrir}>
+        <Icono n="lapiz" tam={18} />
+        Corregir cuándo y dónde
+      </button>
+    );
+  }
+  return (
+    <div className="confirmar corregir-donde">
+      <label>
+        <span>Cuándo se vio</span>
+        <input type="datetime-local" value={momento} onChange={(e) => setMomento(e.target.value)} />
+      </label>
+      {salidas.length > 1 && (
+        <label>
+          <span>En qué salida va</span>
+          <select value={salida} onChange={(e) => setSalida(e.target.value)}>
+            {salidas.map((s) => (
+              <option key={s.id} value={s.id}>
+                {dia(s.fecha, true)} · {s.localidad || 'Salida sin lugar'}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <div className="campo">
+        <span>Posición</span>
+        <div className="tres">
+          <label>
+            <span>Latitud</span>
+            <input inputMode="decimal" value={lat} onChange={(e) => setLat(e.target.value)} placeholder="43,1552" />
+          </label>
+          <label>
+            <span>Longitud</span>
+            <input inputMode="decimal" value={lon} onChange={(e) => setLon(e.target.value)} placeholder="-3,7841" />
+          </label>
+          <label>
+            <span>± metros</span>
+            <input inputMode="numeric" value={prec} onChange={(e) => setPrec(e.target.value)} placeholder="150" aria-label="Incertidumbre en metros" />
+          </label>
+        </div>
+        <small>
+          Grados decimales, como los da un mapa. Los metros son cuánto puede haberse ido el punto: a ojo sobre
+          un mapa, 100 o más.
+        </small>
+        {(lat || lon || prec) && (
+          <button
+            type="button"
+            className="secundario compacto"
+            onClick={() => {
+              setLat('');
+              setLon('');
+              setPrec('');
+            }}
+          >
+            Quitar la posición
+          </button>
+        )}
+      </div>
+      {fallo && <Aviso tono="mal">{fallo}</Aviso>}
+      <div className="botones">
+        <button type="button" className="secundario" onClick={() => setAbierto(false)}>
+          Volver
+        </button>
+        <button type="button" className="primario" disabled={ocupado} onClick={() => void guardar()}>
+          Guardar cuándo y dónde
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function Detalle({
   o,
   observador,
@@ -1533,11 +1657,15 @@ function Detalle({
   refrescar,
   verSerie,
   salidaId,
+  salidas,
   notas,
   abrirModelos,
   verFicha,
   cerrar,
+  acoplada = false,
 }: {
+  /** Abierto desde la libreta: en el ordenador se pinta al lado de la lista, no encima. */
+  acoplada?: boolean;
   o: Observacion;
   /** Las notas de la salida; aquí se enseñan las que cuelgan de esta observación. */
   notas: readonly Nota[];
@@ -1552,6 +1680,8 @@ function Detalle({
   verSerie: (s: SemillaSerie) => void;
   /** La salida a la que pertenece: `dwc:eventID` de las señales que deje BirdNET. */
   salidaId: string;
+  /** Para pasar la observación a otra salida. */
+  salidas: readonly Salida[];
   abrirModelos: () => void;
   /** La ficha de un taxón que nombra la observación: la determinación o una hipótesis. */
   verFicha: (gbifKey: number, nombre: string) => void;
@@ -1564,6 +1694,7 @@ function Detalle({
   const [retractando, setRetractando] = useState(false);
   const [motivo, setMotivo] = useState('');
   const [guardando, setGuardando] = useState(false);
+  const [viendo, setViendo] = useState<number | null>(null);
 
   const determinada = o.determinacion?.gbifKey;
   const cambioTexto = comentario.trim() !== (o.comentario ?? '');
@@ -1636,7 +1767,7 @@ function Detalle({
   );
 
   return (
-    <Hoja titulo={hora(o.capturadoEn) || 'Observación'} cerrar={cerrar} pie={pie}>
+    <Hoja titulo={o.capturadoEn ? `Observación · ${cuando(o.capturadoEn)}` : 'Observación'} cerrar={cerrar} pie={pie} clase={acoplada ? 'detalle acoplada' : 'detalle'}>
       {o.retractada && (
         <Aviso tono="mal">
           Retractada{o.motivoRetractacion ? `: ${o.motivoRetractacion}` : ''}. Sigue en el
@@ -1644,12 +1775,21 @@ function Detalle({
         </Aviso>
       )}
 
+      <div className="detalle-medios">
       {o.fotos.length > 0 && (
         <div className="fotos grandes">
-          {o.fotos.map((h) => (
-            <FotoGrande key={h} hash={h} />
+          {o.fotos.map((h, k) => (
+            <FotoGrande key={h} hash={h} numero={k + 1} total={o.fotos.length} abrir={() => setViendo(k)} />
           ))}
         </div>
+      )}
+      {o.fotos.length > 0 && (
+        <p className="ayuda fotos-ayuda">
+          Toca una foto para ampliarla{o.fotos.length > 1 ? ' o compararla con otra' : ''}.
+        </p>
+      )}
+      {viendo !== null && o.fotos.length > 0 && (
+        <Visor fotos={o.fotos} inicial={Math.min(viendo, o.fotos.length - 1)} cerrar={() => setViendo(null)} />
       )}
       {!o.retractada && (
         <label className="secundario compacto otra-foto">
@@ -1678,33 +1818,46 @@ function Detalle({
 
       <PanelBirdnet o={o} salidaId={salidaId} hecho={refrescar} abrirModelos={abrirModelos} />
       <PanelImagen o={o} salidaId={salidaId} hecho={refrescar} abrirModelos={abrirModelos} />
+      </div>
+
+      <div className="detalle-ficha">
 
       <div className="datos">
         <div>
           <span className="tenue">Posición</span>
-          <code>
-            {o.latitud.toFixed(5)}, {o.longitud.toFixed(5)}
-          </code>
+          {o.latitud !== undefined && o.longitud !== undefined ? (
+            <code>
+              {o.latitud.toFixed(5)}, {o.longitud.toFixed(5)}
+            </code>
+          ) : (
+            <span>Sin posición</span>
+          )}
         </div>
-        <div>
-          <span className="tenue">Incertidumbre</span>
-          <code>±{o.precisionM.toFixed(0)} m</code>
-        </div>
+        {o.precisionM !== undefined && (
+          <div>
+            <span className="tenue">Incertidumbre</span>
+            <code>±{o.precisionM.toFixed(0)} m</code>
+          </div>
+        )}
       </div>
+
+      {!o.retractada && (
+        <CorregirCuandoDonde o={o} salidaId={salidaId} salidas={salidas} hecho={refrescar} movida={hecho} />
+      )}
 
       <ResumenCaracteres valor={o.caracteres} />
 
       <Hipotesis o={o} observador={observador} hecho={refrescar} />
 
-      {determinada !== undefined && (
+      {determinada !== undefined && o.latitud !== undefined && o.longitud !== undefined && (
         <button
           type="button"
           className="secundario"
           onClick={() =>
             verSerie({
               taxonKey: determinada,
-              latitud: o.latitud,
-              longitud: o.longitud,
+              latitud: o.latitud as number,
+              longitud: o.longitud as number,
               donde: `Aquí mismo (${hora(o.capturadoEn) || 'esta observación'})`,
             })
           }
@@ -1752,6 +1905,7 @@ function Detalle({
         Corregir no borra nada: se añade un suceso con el cambio y el original queda en el
         registro.
       </p>
+      </div>
     </Hoja>
   );
 }
@@ -1803,9 +1957,11 @@ type Pantalla =
   | { readonly tipo: 'auto' }
   | { readonly tipo: 'inicio' }
   | { readonly tipo: 'salida' }
-  | { readonly tipo: 'observacion' }
+  | { readonly tipo: 'observacion'; readonly inicial: Borrador; readonly modo?: ModoCaptura; readonly volverA?: 'inicio' | 'salida' }
   | { readonly tipo: 'nota' }
-  | { readonly tipo: 'detalle'; readonly o: Observacion }
+  | { readonly tipo: 'libreta' }
+  /** `desde`: el detalle abierto desde la libreta vuelve a ella y se pinta a su lado. */
+  | { readonly tipo: 'detalle'; readonly o: Observacion; readonly desde?: 'libreta' }
   | {
       readonly tipo: 'series';
       readonly semilla?: SemillaSerie;
@@ -1833,7 +1989,39 @@ export function Aplicacion() {
   const [fallo, setFallo] = useState<string | null>(null);
   const [cedido, setCedido] = useState(false);
   useEffect(() => almacen.alCeder(() => setCedido(true)), []);
+  // La observación a medias que quedó en el aparato, si la hay (borrador.ts).
+  const [pendiente, setPendiente] = useState<Borrador | null>(null);
+  useEffect(() => {
+    void leerBorrador().then(setPendiente);
+  }, []);
+  // «Guardado en este aparato»: se dice al volver de guardar, y se va solo.
+  const [reciente, setReciente] = useState<string | null>(null);
+  useEffect(() => {
+    if (reciente === null) return;
+    const t = setTimeout(() => setReciente(null), 8000);
+    return () => clearTimeout(t);
+  }, [reciente]);
+  const sinc = useEstadoSinc();
   const instalacion = useInstalacion();
+  const [filtros, setFiltros] = useState<Filtros>(leerFiltros);
+  const [hojas, setHojas] = useState<readonly EntradaLibreta[] | null>(null);
+  const [paisajes, setPaisajes] = useState<readonly NotaLibreta[]>([]);
+  /** La salida se abrió desde la libreta: «Volver» regresa a ella, con su búsqueda. */
+  const [deLibreta, setDeLibreta] = useState(false);
+  const enLibreta = pantalla.tipo === 'libreta' || (pantalla.tipo === 'detalle' && pantalla.desde === 'libreta');
+  // La libreta se lee al entrar y cada vez que cambia el cuaderno (`campo` es nuevo tras recargar).
+  useEffect(() => {
+    if (!enLibreta) return;
+    let vivo = true;
+    void leerLibreta().then((l) => {
+      if (!vivo) return;
+      setHojas(l.hojas);
+      setPaisajes(l.paisajes);
+    });
+    return () => {
+      vivo = false;
+    };
+  }, [enLibreta, campo]);
 
   const recargar = useCallback(() => {
     // Cada recarga viene de haber apuntado algo o de haber recibido algo: se avisa a la
@@ -1873,6 +2061,7 @@ export function Aplicacion() {
   // dónde estoy es justamente para lo que se abre.
   const gps = useGps(
     campo?.abierta != null ||
+      pantalla.tipo === 'observacion' ||
       pantalla.tipo === 'series' ||
       pantalla.tipo === 'mapa' ||
       pantalla.tipo === 'modelos' ||
@@ -1976,11 +2165,129 @@ export function Aplicacion() {
     </Aviso>
   );
 
-  if (pantalla.tipo === 'inicio' || campo.salida === null) {
+  // Abrir la captura. Si había una observación a medias, se sigue con ella: no hay dos
+  // borradores, y lo que se añada ahora —unas fotos más— se le suma.
+  const capturar = (modo?: ModoCaptura, fotos: readonly Blob[] = []) => {
+    const base = pendiente ?? nuevoBorrador(nuevoId());
+    const inicial = fotos.length > 0 ? { ...base, fotos: [...base.fotos, ...fotos] } : base;
+    // Las fotos recién hechas van al aparato antes de pintar nada: es lo primero que no puede
+    // perderse.
+    if (fotos.length > 0) void guardarBorrador(inicial).catch(() => undefined);
+    setReciente(null);
+    setPantalla({ tipo: 'observacion', inicial, modo, volverA: pantalla.tipo === 'inicio' ? 'inicio' : 'salida' });
+  };
+  const avisoBorrador = pendiente && pantalla.tipo !== 'observacion' && (
+    <AvisoBorrador
+      borrador={pendiente}
+      seguir={() => capturar()}
+      descartar={() => {
+        void borrarBorrador();
+        setPendiente(null);
+      }}
+    />
+  );
+  const captura = pantalla.tipo === 'observacion' && (
+    <HojaCaptura
+      inicial={pantalla.inicial}
+      modo={pantalla.modo}
+      observador={campo.cuaderno.observador}
+      gps={gps}
+      hecho={(id) => {
+        setPendiente(null);
+        setReciente(id);
+        setViendo(null);
+        setPantalla({ tipo: 'salida' });
+        recargar();
+      }}
+      cancelar={() => {
+        void leerBorrador().then(setPendiente);
+        setPantalla({ tipo: campo.salida === null ? 'inicio' : pantalla.volverA ?? 'salida' });
+      }}
+    />
+  );
+  const guardado = reciente !== null && (
+    <p className="guardado" role="status">
+      <Icono n="ok" tam={18} />
+      <span>
+        <strong>Guardado en este aparato.</strong>{' '}
+        <span className="tenue">
+          {configuracionNube() && vinculoNube() ? resumenSinc(sinc) : 'Sin cuenta: no sale de aquí.'}
+        </span>
+      </span>
+    </p>
+  );
+
+  if (pantalla.tipo === 'libreta' || (pantalla.tipo === 'detalle' && pantalla.desde === 'libreta')) {
+    const abierta = pantalla.tipo === 'detalle' ? pantalla.o : null;
+    const aLibreta = () => {
+      setPantalla({ tipo: 'libreta' });
+      recargar();
+    };
+    // El detalle necesita la salida de su observación cargada (sus notas, sus hermanas): se
+    // pide con `viendo` y se pinta cuando llega.
+    const lista = abierta !== null && campo.salida?.id === abierta.salidaId;
+    const o = abierta ? campo.observaciones.find((x) => x.id === abierta.id) ?? abierta : null;
     return (
       <>
         {aviso}
+        <PantallaLibreta
+          entradas={hojas}
+          paisajes={paisajes}
+          filtros={filtros}
+          cambiar={(f) => {
+            setFiltros(f);
+            guardarFiltros(f);
+          }}
+          abierta={abierta?.id ?? null}
+          abrir={(obs) => {
+            setViendo(obs.salidaId);
+            setPantalla({ tipo: 'detalle', o: obs, desde: 'libreta' });
+          }}
+          verSalida={(id) => {
+            setViendo(id);
+            setDeLibreta(true);
+            setPantalla({ tipo: 'salida' });
+          }}
+          volver={() => {
+            setViendo(null);
+            setPantalla({ tipo: 'inicio' });
+          }}
+          registrar={() => {
+            setPantalla({ tipo: 'inicio' });
+            capturar(undefined);
+          }}
+          privacidad={configuracionNube() && vinculoNube() ? resumenSinc(sinc) : 'Solo en este aparato'}
+        />
+        {lista && o && campo.salida && pantalla.tipo === 'detalle' && (
+          <Detalle
+            key={o.id}
+            acoplada
+            o={o}
+            observador={campo.cuaderno.observador}
+            hecho={aLibreta}
+            refrescar={recargar}
+            verSerie={(semilla) => setPantalla({ tipo: 'series', semilla, volverA: 'salida' })}
+            salidaId={campo.salida.id}
+            salidas={campo.salidas}
+            notas={campo.notas}
+            abrirModelos={() => setPantalla({ tipo: 'modelos', volverA: 'salida' })}
+            verFicha={(gbifKey, nombre) => setPantalla({ tipo: 'ficha', gbifKey, nombre, volverA: pantalla })}
+            cerrar={() => setPantalla({ tipo: 'libreta' })}
+          />
+        )}
+      </>
+    );
+  }
+
+  if (pantalla.tipo === 'inicio' || campo.salida === null || (pantalla.tipo === 'observacion' && pantalla.volverA === 'inicio')) {
+    return (
+      <>
+        {aviso}
+        {captura}
         <Inicio
+          registrar={() => capturar(undefined)}
+          libreta={() => setPantalla({ tipo: 'libreta' })}
+          avisoBorrador={avisoBorrador}
           campo={campo}
           instalacion={instalacion}
           abrir={() => {
@@ -2005,7 +2312,8 @@ export function Aplicacion() {
   const salida = campo.salida;
   const volver = () => {
     setViendo(null);
-    setPantalla({ tipo: 'inicio' });
+    setPantalla({ tipo: deLibreta ? 'libreta' : 'inicio' });
+    setDeLibreta(false);
     recargar();
   };
   const alGuardar = () => {
@@ -2021,20 +2329,14 @@ export function Aplicacion() {
         gps={gps}
         volver={volver}
         recargar={recargar}
-        nuevaObservacion={() => setPantalla({ tipo: 'observacion' })}
+        nuevaObservacion={capturar}
         nuevaNota={() => setPantalla({ tipo: 'nota' })}
+        avisoBorrador={avisoBorrador}
+        guardado={guardado}
         abrirDetalle={(o) => setPantalla({ tipo: 'detalle', o })}
         verMapa={() => setPantalla({ tipo: 'mapa', volverA: 'salida' })}
       />
-      {pantalla.tipo === 'observacion' && (
-        <HojaObservacion
-          salidaId={salida.id}
-          observador={campo.cuaderno.observador}
-          gps={gps}
-          hecho={alGuardar}
-          cancelar={() => setPantalla({ tipo: 'salida' })}
-        />
-      )}
+      {captura}
       {pantalla.tipo === 'nota' && (
         <HojaNota
           salidaId={salida.id}
@@ -2051,6 +2353,7 @@ export function Aplicacion() {
           refrescar={recargar}
           verSerie={(semilla) => setPantalla({ tipo: 'series', semilla, volverA: 'salida' })}
           salidaId={campo.salida.id}
+          salidas={campo.salidas}
           notas={campo.notas}
           abrirModelos={() => setPantalla({ tipo: 'modelos', volverA: 'salida' })}
           verFicha={(gbifKey, nombre) =>
@@ -2058,11 +2361,14 @@ export function Aplicacion() {
               tipo: 'ficha',
               gbifKey,
               nombre,
-              semilla: {
-                latitud: pantalla.o.latitud,
-                longitud: pantalla.o.longitud,
-                donde: `Aquí mismo (${hora(pantalla.o.capturadoEn) || 'esta observación'})`,
-              },
+              semilla:
+                pantalla.o.latitud !== undefined && pantalla.o.longitud !== undefined
+                  ? {
+                      latitud: pantalla.o.latitud,
+                      longitud: pantalla.o.longitud,
+                      donde: `Aquí mismo (${hora(pantalla.o.capturadoEn) || 'esta observación'})`,
+                    }
+                  : undefined,
               volverA: pantalla,
             })
           }
@@ -2099,7 +2405,8 @@ function MapaDeSalida({
   const observaciones = campo.observaciones;
   const puntos = useMemo<PuntoMapa[]>(
     () =>
-      observaciones.map((o) => ({
+      observaciones.flatMap((o) =>
+        o.latitud === undefined || o.longitud === undefined ? [] : [{
         id: o.id,
         latitud: o.latitud,
         longitud: o.longitud,
@@ -2116,7 +2423,7 @@ function MapaDeSalida({
               : '') +
           (o.cuantos !== undefined ? ` · ${o.cuantos}` : ''),
         retractada: o.retractada,
-      })),
+      }]),
     [observaciones],
   );
   return (

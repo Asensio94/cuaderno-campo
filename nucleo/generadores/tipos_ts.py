@@ -50,6 +50,10 @@ export interface ClaseRegistro {
   readonly papel: 'nucleo' | 'extension' | 'interno';
   readonly clave: string;
   readonly campos: readonly CampoRegistro[];
+  /** Grupos de términos que una carga trae todos o ninguno (una posición entera, o nada). */
+  readonly juntos: readonly (readonly string[])[];
+  /** Los que ni una enmienda puede partir: media coordenada no es un sitio. */
+  readonly inseparables: readonly (readonly string[])[];
 }
 
 export interface TipoSucesoRegistro {
@@ -133,6 +137,8 @@ def _registro_json(registro: Registro) -> str:
                 "papel": c.papel,
                 "clave": c.clave.termino,
                 "campos": [_campo_json(campo) for campo in c.campos],
+                "juntos": [list(g) for g in c.juntos],
+                "inseparables": [list(g) for g in c.inseparables],
             }
             for c in registro.clases
         ],
