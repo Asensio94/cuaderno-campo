@@ -23,6 +23,7 @@ import {
   traer,
 } from '../ficheros.ts';
 import type { Avance } from '../ficheros.ts';
+import { MOTIVO_NO_ADMITIDO, modeloAdmitido } from '../edicion.ts';
 
 export { mb } from '../ficheros.ts';
 export type { Avance } from '../ficheros.ts';
@@ -185,10 +186,18 @@ export async function catalogo(): Promise<Paquete[]> {
   return lista.sort((a, b) => a.nombre.localeCompare(b.nombre));
 }
 
+/** Orden de versiones de pesos con los números como números: `V10.0` va después de `V3.0`
+ * (relevo-gemini/D, G-D-01). */
+export const compararPesos = (a: string, b: string): number =>
+  a.localeCompare(b, 'en', { numeric: true, sensitivity: 'base' });
+
 /** El paquete completo de un modelo, si lo hay. Con dos versiones, la de pesos más altos. */
 export async function paqueteDe(modelo: string): Promise<Paquete | null> {
-  const candidatos = (await catalogo()).filter((p) => !p.parcial && p.cabecera?.modelo === modelo);
-  candidatos.sort((a, b) => (b.cabecera?.pesos ?? '').localeCompare(a.cabecera?.pesos ?? ''));
+  // Uno que esta edición no admite puede seguir en el aparato de antes: no se usa.
+  const candidatos = (await catalogo()).filter(
+    (p) => !p.parcial && p.cabecera?.modelo === modelo && modeloAdmitido(p.cabecera.licencia),
+  );
+  candidatos.sort((a, b) => compararPesos(b.cabecera?.pesos ?? '', a.cabecera?.pesos ?? ''));
   return candidatos[0] ?? null;
 }
 
@@ -215,7 +224,9 @@ export async function espacio(): Promise<Espacio> {
 /** Copia el fichero elegido. La cabecera se comprueba antes de gastar 82 MB de disco, y el
  * tamaño se comprueba después, cuando ya está entero. */
 export async function importar(fichero: File, avance?: Avance): Promise<Paquete> {
-  await leerCabecera(fichero);
+  const { cabecera } = await leerCabecera(fichero);
+  // Antes de copiar nada: un modelo que esta edición no admite no llega a ocupar sitio.
+  if (!modeloAdmitido(cabecera.licencia)) throw new ErrorPaquete(MOTIVO_NO_ADMITIDO);
   await comprobarHueco(fichero.size, 0, CONSEJO);
   const nombre = limpiarNombre(fichero.name, SUFIJO, 'modelo');
   const dir = await carpeta();
@@ -240,6 +251,12 @@ async function terminar(dir: FileSystemDirectoryHandle, nombre: string): Promise
     // Un modelo roto que aparece en la lista como bueno es peor que no tener modelo. El parcial
     // se queda: si vino por la red, puede que solo falte la cola y se reanude.
     throw new ErrorPaquete(`el modelo no se lee: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  if (!modeloAdmitido(cabecera.licencia)) {
+    // Descargado de una dirección: la licencia no se sabe hasta leer la cabecera. Se borra.
+    // Todo: el parcial y la nota de reanudación (relevo-gemini/D, G-D-03).
+    await borrarFichero(dir, nombre).catch(() => undefined);
+    throw new ErrorPaquete(MOTIVO_NO_ADMITIDO);
   }
   const manejador = await afianzar(dir, `${nombre}.parcial`, nombre);
   return { nombre, bytes: (await manejador.getFile()).size, cabecera, parcial: false };

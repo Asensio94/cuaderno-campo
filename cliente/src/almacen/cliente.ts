@@ -29,10 +29,13 @@ export interface AlmacenRemoto {
     sujetoId: string,
     carga: Record<string, unknown>,
   ): Promise<Escrito>;
-  anadir(sucesos: readonly Suceso[], opciones?: { verificar?: boolean }): Promise<Informe>;
+  anadir(sucesos: readonly Suceso[], opciones?: { verificar?: boolean; procedencia?: Readonly<Record<string, string>> }): Promise<Informe>;
   reconstruir(): Promise<void>;
   proyeccion(): Promise<Proyeccion>;
   todos(): Promise<Suceso[]>;
+  apartados(): Promise<{ suceso_id: string; carga: string; carga_sha256: string; motivo: string }[]>;
+  guardarApartados(lista: readonly { suceso_id: string; carga: string; carga_sha256: string; motivo: string }[]): Promise<number>;
+  porRevisar(declaraciones: readonly { suceso_id: string; original_sha256: string; carga_sha256: string }[]): Promise<string[]>;
   filas(tabla: string): Promise<Fila[]>;
   fila(tabla: string, clave: string): Promise<Fila | null>;
   cursor(dispositivoId: string): Promise<number>;
@@ -92,6 +95,9 @@ export function conectar(nombre: string): AlmacenRemoto {
     reconstruir: () => llamar('reconstruir'),
     proyeccion: () => llamar('proyeccion'),
     todos: () => llamar('todos'),
+    apartados: () => llamar('apartados'),
+    porRevisar: (declaraciones) => llamar('porRevisar', declaraciones),
+    guardarApartados: (lista) => llamar('guardarApartados', lista),
     filas: (tabla) => llamar('filas', tabla),
     fila: (tabla, clave) => llamar('fila', tabla, clave),
     cursor: (dispositivoId) => llamar('cursor', dispositivoId),

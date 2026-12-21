@@ -54,6 +54,17 @@ def analizar(texto: str) -> Marca:
     return Marca(int(fisico), int(contador), dispositivo)
 
 
+#: Un día. Una marca ajena más adelantada que esto respecto al reloj de la máquina no se adopta
+#: (segunda revisión de Fable, N1). Gemelo de `MARGEN_ADELANTO_MS` en hlc.ts.
+MARGEN_ADELANTO_MS = 24 * 60 * 60 * 1000
+
+
+def adelantada(ajena: "Marca | str", ahora_ms: int) -> bool:
+    """¿Está esa marca más adelantada de lo que se adopta?"""
+    otra = analizar(ajena) if isinstance(ajena, str) else ajena
+    return otra.fisico_ms > ahora_ms + MARGEN_ADELANTO_MS
+
+
 class Reloj:
     """El reloj de un dispositivo. No es seguro entre hilos: uno por dispositivo, y el
     dispositivo es de un solo usuario en el campo."""
@@ -85,6 +96,9 @@ class Reloj:
         sucesos que ya se conocen.
         """
         otra = analizar(ajena) if isinstance(ajena, str) else ajena
+        # Más allá del margen no se adopta: se sigue con el reloj propio (N1).
+        if adelantada(otra, ahora_ms):
+            return self.emitir(ahora_ms)
         anterior = self._fisico_ms
         self._fisico_ms = max(anterior, otra.fisico_ms, ahora_ms)
         if self._fisico_ms == anterior == otra.fisico_ms:
@@ -99,9 +113,11 @@ class Reloj:
 
     def _marca(self) -> Marca:
         if self._contador > MAX_CONTADOR:
-            # 100 000 sucesos en un milisegundo no es un caso real; es un bucle. Fallar aquí
-            # es preferible a desbordar el ancho y romper el orden lexicográfico en silencio.
-            raise ErrorHlc("contador HLC desbordado en el mismo milisegundo")
+            # El contador se acaba (un reloj parado en un milisegundo futuro, o 100 000
+            # sucesos en el mismo): se pasa al milisegundo siguiente. El orden se conserva y
+            # el reloj nunca queda en un estado del que no pueda emitir (N1).
+            self._fisico_ms += 1
+            self._contador = 0
         if self._fisico_ms > MAX_FISICO:
             raise ErrorHlc("milisegundos fuera del ancho de 13 dígitos")
         return Marca(self._fisico_ms, self._contador, self.dispositivo_id)

@@ -6,9 +6,10 @@
 // Todo lo que toca sucesos vive en `campo.ts`; todo lo que decide qué pantalla se ve, en
 // `aplicacion.tsx`.
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
-import { edadSegundos } from './gps.ts';
+import { edadSegundos, reintentarGps } from './gps.ts';
+import { apilar, reservar } from './pila-hojas.ts';
 import type { EstadoGps } from './gps.ts';
 import { asegurarTaxones, buscarTaxones } from './taxones.ts';
 import type { Taxon } from './taxones.ts';
@@ -123,6 +124,9 @@ export function Gps({ gps, grande = false }: { gps: EstadoGps; grande?: boolean 
       <div className={`${clase} mal`}>
         <Icono n="aviso" tam={18} />
         <span>GPS: {gps.motivo}</span>
+        <button type="button" className="enlace" onClick={reintentarGps}>
+          Reintentar
+        </button>
       </div>
     );
   }
@@ -281,7 +285,8 @@ export function Aviso({
   children: React.ReactNode;
 }) {
   return (
-    <div className={`aviso ${tono}`}>
+    // Lo que sale mal se anuncia en cuanto aparece; lo demás, cuando el lector acabe (G-E-07).
+    <div className={`aviso ${tono}`} role={tono === 'mal' ? 'alert' : 'status'}>
       <Icono n={tono === 'bien' ? 'ok' : 'aviso'} tam={20} />
       <div>{children}</div>
     </div>
@@ -290,19 +295,74 @@ export function Aviso({
 
 /** Una hoja a pantalla completa: cabecera fija, cuerpo que se desplaza, pie fijo con la acción
  * principal. Es la forma que tienen todas las pantallas de escribir algo. */
+const ENFOCABLES =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/** Una hoja es un diálogo: el foco entra al abrirla, Tab no se sale de ella, Escape la cierra y
+ * al cerrarla el foco vuelve a donde estaba (relevo-gemini/E, G-E-02). Con algo apuntado sin
+ * guardar (`sinGuardar`), Escape pregunta antes: una tecla suelta no borra una observación. */
 export function Hoja({
   titulo,
   cerrar,
   pie,
   children,
+  sinGuardar = false,
 }: {
   titulo: string;
   cerrar: () => void;
   pie?: React.ReactNode;
   children: React.ReactNode;
+  sinGuardar?: boolean;
 }) {
+  const caja = useRef<HTMLDivElement>(null);
+  // Su sitio en la pila, en el orden en que se pintan (pila-hojas.ts).
+  const [orden] = useState(reservar);
+  const estado = useRef({ cerrar, sinGuardar });
+  estado.current = { cerrar, sinGuardar };
+  useEffect(() => {
+    const antes = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const el = caja.current;
+    const apilada = apilar(orden);
+    if (el && !el.contains(document.activeElement)) el.focus();
+    const tecla = (e: KeyboardEvent) => {
+      // Con dos hojas abiertas, solo la de arriba (hallazgo 8 de Codex).
+      if (!el || !apilada.arriba()) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        const { cerrar: c, sinGuardar: s } = estado.current;
+        if (!s || window.confirm('¿Cerrar sin guardar lo apuntado?')) c();
+        return;
+      }
+      if (e.key !== 'Tab') return;
+      const dentro = [...el.querySelectorAll<HTMLElement>(ENFOCABLES)].filter((x) => x.offsetParent !== null);
+      if (dentro.length === 0) {
+        e.preventDefault();
+        el.focus();
+        return;
+      }
+      const primero = dentro[0];
+      const ultimo = dentro[dentro.length - 1];
+      const activo = document.activeElement;
+      if (!el.contains(activo)) {
+        e.preventDefault();
+        (e.shiftKey ? ultimo : primero).focus();
+      } else if (e.shiftKey && (activo === primero || activo === el)) {
+        e.preventDefault();
+        ultimo.focus();
+      } else if (!e.shiftKey && activo === ultimo) {
+        e.preventDefault();
+        primero.focus();
+      }
+    };
+    document.addEventListener('keydown', tecla);
+    return () => {
+      document.removeEventListener('keydown', tecla);
+      apilada.quitar();
+      if (antes && document.contains(antes)) antes.focus();
+    };
+  }, []);
   return (
-    <div className="hoja" role="dialog" aria-label={titulo}>
+    <div className="hoja" role="dialog" aria-modal="true" aria-label={titulo} ref={caja} tabIndex={-1}>
       <header className="hoja-cabecera">
         <h2>{titulo}</h2>
         <button type="button" className="icono" onClick={cerrar} aria-label="Cerrar">
@@ -314,7 +374,6 @@ export function Hoja({
     </div>
   );
 }
-
 
 // Common footer of the Terra Aperta projects: a link back to the hub, then its twelve projects in the
 // hub's menu order. This notebook is not one of them, so none is marked as the current page.

@@ -526,7 +526,7 @@ function HojaMapas({
       />
       <button
         type="button"
-        className="principal"
+        className="primario"
         disabled={trabajando !== null}
         onClick={() => entrada.current?.click()}
       >

@@ -286,6 +286,40 @@ def test_el_escritor_continua_tras_reabrir(tmp_path, registro: Registro) -> None
     assert segundo.cursor("movil-pablo") == 3
 
 
+def test_el_escritor_va_detras_de_lo_que_el_registro_ya_conoce(
+    tmp_path, registro: Registro
+) -> None:
+    """Como el gemelo de TypeScript (revisión de Fable, I4 y N10): lo de otro aparato con el
+    reloj algo adelantado no gana a lo que se escriba aquí después; lo de un reloj imposible
+    (más de un día por delante) no se adopta, y el escritor sigue pudiendo escribir (N1)."""
+    import dataclasses
+    import time
+
+    origen = Almacen.abrir(tmp_path / "origen.sqlite", registro)
+    eo = origen.escritor("cuaderno-pablo", "otro-aparato")
+    doce_horas = int(time.time() * 1000) + 12 * 3600 * 1000
+    declarado = eo.escribir("cuaderno.declarado", "cuaderno-pablo", {
+        "cdc:nombre": "Cuaderno", "dwc:recordedBy": "Pablo"}, ahora_ms=doce_horas)
+
+    aqui = Almacen.abrir(tmp_path / "aqui.sqlite", registro)
+    aqui.anadir([declarado])
+    e = aqui.escritor("cuaderno-pablo", "movil-pablo")
+    enmienda = e.escribir("cuaderno.enmendado", "cuaderno-pablo", {"cdc:nombre": "Corregido"})
+    assert enmienda.hlc > declarado.hlc
+    aqui.anadir([enmienda])
+
+    # El vecino: una marca imposible no se adopta ni rompe el escritor.
+    veneno = dataclasses.replace(
+        eo.escribir("cuaderno.enmendado", "cuaderno-pablo", {"cdc:nombre": "Del futuro"}),
+        hlc="9999999999999-99999-otro-aparato",
+    )
+    aqui.anadir([veneno])
+    otra = aqui.escritor("cuaderno-pablo", "movil-pablo").escribir(
+        "cuaderno.enmendado", "cuaderno-pablo", {"cdc:nombre": "Después del veneno"})
+    assert enmienda.hlc < otra.hlc < veneno.hlc
+    assert int(otra.hlc[:13]) < doce_horas + 60_000
+
+
 def test_el_cursor_es_por_dispositivo(almacen: Almacen, corpus: list[Suceso]) -> None:
     almacen.anadir(corpus)
     assert set(almacen.dispositivos()) == {"movil-pablo", "movil-elisa"}

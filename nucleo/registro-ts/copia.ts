@@ -28,6 +28,16 @@ export const VERSION_COPIA = 1;
 export const FICHERO_MANIFIESTO = 'manifiesto.json';
 export const FICHERO_SUCESOS = 'sucesos.jsonl';
 export const DIRECTORIO_MEDIOS = 'medios/';
+/** Opcional: versiones apartadas para revisar (almacen.ts, `cdc_apartado`). Un lector anterior lo
+ * ignora; sin él, lo apartado solo viviría en el navegador donde se apartó (revisión de Fable, M5). */
+export const FICHERO_APARTADOS = 'apartados.jsonl';
+
+export interface Apartado {
+  readonly suceso_id: string;
+  readonly carga: string;
+  readonly carga_sha256: string;
+  readonly motivo: string;
+}
 
 export interface MedioManifiesto {
   readonly hash: string;
@@ -124,6 +134,7 @@ export interface FuenteCopia {
   readonly dispositivoId: string | null;
   /** El blob de un medio por su hash, o `null` si no está en el aparato. */
   readonly medio: (hash: string) => Promise<Blob | Uint8Array | null>;
+  readonly apartados?: readonly Apartado[];
   readonly ahora?: Date;
 }
 
@@ -167,6 +178,9 @@ export async function empaquetarCopia(fuente: FuenteCopia): Promise<Copia> {
       modificado: ahora,
     },
     { nombre: FICHERO_SUCESOS, datos: codificador.encode(aJsonl(fuente.sucesos)), modificado: ahora },
+    ...(fuente.apartados?.length
+      ? [{ nombre: FICHERO_APARTADOS, datos: codificador.encode(fuente.apartados.map((a) => JSON.stringify(a)).join('\n') + '\n'), modificado: ahora }]
+      : []),
     ...[...blobs].map(([hash, datos]) => ({ nombre: DIRECTORIO_MEDIOS + hash, datos, modificado: ahora })),
   ];
   return { blob: await empaquetar(entradas), manifiesto };
@@ -180,6 +194,8 @@ export interface CopiaLeida {
   readonly sucesos: Suceso[];
   /** Los medios que trae, por hash, para leerlos de uno en uno. */
   readonly medios: ReadonlyMap<string, EntradaLeida>;
+  /** Lo apartado para revisar que traía la copia; vacío si no traía. */
+  readonly apartados: readonly Apartado[];
 }
 
 function esManifiesto(x: unknown): x is Manifiesto {
@@ -203,7 +219,7 @@ export async function leerCopia(fichero: Blob): Promise<CopiaLeida> {
     if (!texto.trimStart().startsWith('{')) {
       throw new ErrorCopia('el fichero no es una copia del cuaderno: ni un ZIP ni un JSONL de sucesos');
     }
-    return { manifiesto: null, sucesos: deJsonl(texto), medios: new Map() };
+    return { manifiesto: null, sucesos: deJsonl(texto), medios: new Map(), apartados: [] };
   }
 
   const entradas = await desempaquetar(fichero);
@@ -238,5 +254,22 @@ export async function leerCopia(fichero: Blob): Promise<CopiaLeida> {
     if (!/^[0-9a-f]{64}$/.test(hash)) throw new ErrorCopia(`${e.nombre}: el nombre no es un SHA-256`);
     medios.set(hash, e);
   }
-  return { manifiesto, sucesos, medios };
+  const apartados: Apartado[] = [];
+  const entradaApartados = porNombre.get(FICHERO_APARTADOS);
+  if (entradaApartados) {
+    for (const linea of decodificador.decode(await entradaApartados.leer()).split('\n')) {
+      if (!linea.trim()) continue;
+      // Fichero opcional: una línea mala se salta, no impide leer la copia (N9).
+      let a: Apartado | null;
+      try {
+        a = JSON.parse(linea) as Apartado | null;
+      } catch {
+        continue;
+      }
+      if (a !== null && typeof a === 'object' && typeof a.suceso_id === 'string' && typeof a.carga === 'string' && typeof a.carga_sha256 === 'string' && typeof a.motivo === 'string') {
+        apartados.push({ suceso_id: a.suceso_id, carga: a.carga, carga_sha256: a.carga_sha256, motivo: a.motivo });
+      }
+    }
+  }
+  return { manifiesto, sucesos, medios, apartados };
 }

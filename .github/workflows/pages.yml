@@ -32,7 +32,14 @@ jobs:
       - run: npm ci
       - run: npm run tipos
       - run: npm run prueba
+      # La nube es opcional: sin estas dos variables del repositorio (Settings > Variables), la
+      # aplicacion se construye como siempre, local y sin cuenta. Son la direccion del proyecto
+      # y la clave publicable, los dos unicos datos del servidor que van en el cliente; ninguna
+      # clave privilegiada va aqui (docs/sincronizacion/despliegue.md).
       - run: npm run construir
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_CLAVE_PUBLICABLE: ${{ vars.VITE_SUPABASE_CLAVE_PUBLICABLE }}
       # BirdNET+ V3.0 (Apache 2.0) se sirve con la aplicacion, fuera de la precarga: el telefono
       # lo trae una vez desde la hoja de modelos. El zip de Zenodo va fijado por su huella y se
       # guarda en la cache para no pedirlo en cada despliegue.

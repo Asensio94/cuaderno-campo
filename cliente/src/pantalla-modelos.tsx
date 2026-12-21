@@ -8,6 +8,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 
+import { ES_COMERCIAL, modeloAdmitido } from './edicion.ts';
 import { ErrorFicheros } from './ficheros.ts';
 import * as fichas from './fichas/almacen.ts';
 import { borrar, catalogo, descargar, espacio, importar, mb } from './modelos/paquete.ts';
@@ -82,7 +83,7 @@ export function PantallaModelos({ cerrar }: { cerrar: () => void }) {
             </p>
             <button
               type="button"
-              className="principal"
+              className="primario"
               disabled={trabajando !== null}
               onClick={() => void conFallo('descargar', () => descargar(urlBirdnetV3(), contar))}
             >
@@ -112,6 +113,9 @@ export function PantallaModelos({ cerrar }: { cerrar: () => void }) {
               <span className="tenue">
                 {p.cabecera.licencia} · {p.cabecera.atribucion}
               </span>
+            )}
+            {p.cabecera && !modeloAdmitido(p.cabecera.licencia) && (
+              <span className="etiqueta candado">No se usa en esta edición: su licencia no admite uso comercial</span>
             )}
           </div>
           <button
@@ -143,7 +147,7 @@ export function PantallaModelos({ cerrar }: { cerrar: () => void }) {
       />
       <button
         type="button"
-        className="principal"
+        className="primario"
         disabled={trabajando !== null}
         onClick={() => entrada.current?.click()}
       >
@@ -226,7 +230,7 @@ export function PantallaModelos({ cerrar }: { cerrar: () => void }) {
       />
       <button
         type="button"
-        className="principal"
+        className="primario"
         disabled={trabajando !== null}
         onClick={() => entradaFichas.current?.click()}
       >
@@ -264,6 +268,13 @@ export function PantallaModelos({ cerrar }: { cerrar: () => void }) {
         <p className="ayuda">
           Modelos: {mb(sitio.modelos)}. Fichas: {mb(sitio.fichas)}. Libres en el aparato: {mb(sitio.libre)} de{' '}
           {mb(sitio.cuota)}.
+        </p>
+      )}
+      {ES_COMERCIAL && (
+        <p className="ayuda">
+          Esta edición solo admite modelos con licencia compatible con uso comercial. No hay, hoy,
+          ningún identificador de hongos que lo sea: las setas se apuntan con su ficha de
+          caracteres y sus fotos, y se determinan con la guía.
         </p>
       )}
       <p className="ayuda">

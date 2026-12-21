@@ -20,7 +20,9 @@ import { AccessHandlePoolVFS } from 'wa-sqlite/src/examples/AccessHandlePoolVFS.
 
 import { Almacen } from '../../../nucleo/registro-ts/almacen.ts';
 import type { Escritor } from '../../../nucleo/registro-ts/escritor.ts';
+import { Reloj } from '../../../nucleo/registro-ts/hlc.ts';
 import { abrirWaSqlite } from '../../../nucleo/registro-ts/sqlite-wa.ts';
+import { conciliarRedaccion } from '../sinc/redaccion.ts';
 import type { Suceso } from '../../../nucleo/registro-ts/suceso.ts';
 import {
   ESQUEMA_TAXON,
@@ -101,7 +103,9 @@ async function abrirAlmacen(): Promise<Almacen> {
       // `synchronous = FULL` sí, por lo de siempre: es un teléfono y se queda sin batería.
       pragmas: ['PRAGMA synchronous = FULL'],
     });
-    const a = await Almacen.abrir(bd);
+    // Un apunte redactado que bajó de la nube cede ante su original cuando este llega (una
+    // copia del teléfono restaurada después de vincular): sinc/redaccion.ts.
+    const a = await Almacen.abrir(bd, { conciliador: conciliarRedaccion });
     // El árbol de taxones es dato derivado y va fuera del esquema del registro (taxones.ts).
     await bd.ejecutar(ESQUEMA_TAXON);
     return a;
@@ -112,11 +116,27 @@ async function abrirAlmacen(): Promise<Almacen> {
  * mensajes de quien sea que consiga hablarle, y una tabla cerrada es la diferencia entre una
  * interfaz y una consola remota. */
 const METODOS: Record<string, (a: Almacen, args: readonly unknown[]) => Promise<unknown>> = {
-  anadir: (a, [sucesos, opciones]) =>
-    a.anadir(sucesos as Suceso[], (opciones ?? {}) as { verificar?: boolean }),
+  anadir: async (a, [sucesos, opciones]) => {
+    const informe = await a.anadir(sucesos as Suceso[], (opciones ?? {}) as { verificar?: boolean; procedencia?: Record<string, string> });
+    // El escritor de este hilo vive mucho: lo que baja también tiene que adelantar su reloj, para
+    // que lo que se escriba después vaya detrás (revisión de Fable, I4).
+    if (escritor) {
+      // Con tope: una marca más de un día por delante no se adopta ni tapa a las demás (N1).
+      const ahora = Date.now();
+      const maximo = (sucesos as Suceso[]).reduce<string | null>(
+        (m, s) => (Reloj.adelantada(s.hlc, ahora) || (m !== null && s.hlc <= m) ? m : s.hlc),
+        null,
+      );
+      if (maximo) escritor.reloj.recibir(maximo, ahora);
+    }
+    return informe;
+  },
   reconstruir: (a) => a.reconstruir(),
   proyeccion: (a) => a.proyeccion(),
   todos: (a) => a.todos(),
+  apartados: (a) => a.apartados(),
+  porRevisar: (a, [declaraciones]) => a.porRevisar(declaraciones as { suceso_id: string; original_sha256: string; carga_sha256: string }[]),
+  guardarApartados: (a, [lista]) => a.guardarApartados(lista as { suceso_id: string; carga: string; carga_sha256: string; motivo: string }[]),
   filas: (a, [tabla]) => a.filas(tabla as string),
   fila: (a, [tabla, clave]) => a.fila(tabla as string, clave as string),
   cursor: (a, [dispositivo]) => a.cursor(dispositivo as string),

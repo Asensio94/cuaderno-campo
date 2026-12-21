@@ -27,6 +27,7 @@ import type { Medio, Observacion } from '../campo.ts';
 import { leer } from '../medios.ts';
 import { abrir, paqueteDe } from '../modelos/paquete.ts';
 import type { Paquete } from '../modelos/paquete.ts';
+import { crearTrabajadorTfjs } from './ejecutor-tfjs.ts';
 import { HZ, IDENTIFICADO_POR, IDENTIFICADO_POR_ONNX, analizar, parsearEtiquetas, semanaBirdnet } from './logica.ts';
 import type { Analisis, Contexto, Etiqueta, Ventana } from './logica.ts';
 import type { Cargado, Peticion, Progreso, Respuesta } from './mensajes.ts';
@@ -109,10 +110,12 @@ const esperas = new Map<number, Espera>();
 let cargado: { nombre: string; que: Cargado } | null = null;
 
 function crear(ejecutor: Ejecutor): Worker {
-  // Las dos URL escritas enteras: Vite solo empaqueta un trabajador si ve `new URL('…')` literal.
-  return ejecutor === 'onnx'
-    ? new Worker(new URL('./trabajador-onnx.ts', import.meta.url), { type: 'module', name: 'birdnet-onnx' })
-    : new Worker(new URL('./trabajador.ts', import.meta.url), { type: 'module', name: 'birdnet' });
+  if (ejecutor === 'onnx') {
+    // La URL escrita entera: Vite solo empaqueta un trabajador si ve `new URL('…')` literal.
+    return new Worker(new URL('./trabajador-onnx.ts', import.meta.url), { type: 'module', name: 'birdnet-onnx' });
+  }
+  // V2.4 (CC BY-NC-SA): en la edición comercial este módulo es otro y lanza (ejecutor-tfjs.ts).
+  return crearTrabajadorTfjs();
 }
 
 function conectar(ejecutor: Ejecutor = ejecutorActual ?? 'tfjs'): Worker {

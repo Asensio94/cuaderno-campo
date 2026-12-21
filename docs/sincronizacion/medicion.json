@@ -1,0 +1,84 @@
+{
+  "escenario": {
+    "cuentas": 2,
+    "salidasPorCuaderno": 4,
+    "observaciones": 20,
+    "bytesFoto": 2500000,
+    "segundosAudio": 30,
+    "audios": 5,
+    "notas": 20,
+    "enmiendas": 20,
+    "bytesMiniaturaSupuesta": 40000,
+    "fotosEnterasAbiertasEnOrdenador": 5
+  },
+  "medido": {
+    "incrementoBase": 466944,
+    "incrementoCubo": 130397560,
+    "tablaSuceso": 368640,
+    "tablaObjeto": 139264,
+    "porCuenta": [
+      {
+        "sucesos": 94,
+        "fotos": 20,
+        "audios": 5,
+        "subida": {
+          "subidaRegistro": 77066,
+          "subidaArchivos": 65198780,
+          "bajadaRegistro": 0,
+          "bajadaArchivos": 0,
+          "peticiones": 93
+        },
+        "msSubida": 2293,
+        "bajadaOrdenador": {
+          "subidaRegistro": 0,
+          "subidaArchivos": 0,
+          "bajadaRegistro": 77066,
+          "bajadaArchivos": 13299640,
+          "peticiones": 29
+        },
+        "cicloEnReposo": {
+          "subidaRegistro": 0,
+          "subidaArchivos": 0,
+          "bajadaRegistro": 0,
+          "bajadaArchivos": 0,
+          "peticiones": 2
+        },
+        "filas": 94,
+        "bytesCargas": 21799,
+        "bytesCubo": 65198780,
+        "bytesCuboOriginales": 64398780
+      },
+      {
+        "sucesos": 94,
+        "fotos": 20,
+        "audios": 5,
+        "subida": {
+          "subidaRegistro": 77066,
+          "subidaArchivos": 65198780,
+          "bajadaRegistro": 0,
+          "bajadaArchivos": 0,
+          "peticiones": 93
+        },
+        "msSubida": 2606,
+        "bajadaOrdenador": {
+          "subidaRegistro": 0,
+          "subidaArchivos": 0,
+          "bajadaRegistro": 77066,
+          "bajadaArchivos": 13299640,
+          "peticiones": 29
+        },
+        "cicloEnReposo": {
+          "subidaRegistro": 0,
+          "subidaArchivos": 0,
+          "bajadaRegistro": 0,
+          "bajadaArchivos": 0,
+          "peticiones": 2
+        },
+        "filas": 94,
+        "bytesCargas": 21799,
+        "bytesCubo": 65198780,
+        "bytesCuboOriginales": 64398780
+      }
+    ]
+  }
+}

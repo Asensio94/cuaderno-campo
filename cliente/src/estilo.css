@@ -147,7 +147,7 @@ h3 {
   color: var(--tinta);
   font-weight: 600;
   display: inline-flex;
-  min-height: 44px;
+  min-height: 48px;
   align-items: center;
 }
 .tarjeta.destacada {
@@ -251,8 +251,8 @@ button:active:not(:disabled) {
   border-color: transparent;
 }
 .icono {
-  min-height: 44px;
-  width: 44px;
+  min-height: 48px;
+  width: 48px;
   padding: 0;
   color: var(--tenue);
   flex: 0 0 auto;
@@ -314,6 +314,15 @@ fieldset:disabled {
   grid-template-columns: 1fr 96px;
   gap: 0.75rem;
   align-items: start;
+}
+/* Muy estrecho (zoom al 200 % en un teléfono): la foto baja debajo en vez de salirse (G-E-01). */
+@media (max-width: 280px) {
+  .dos {
+    grid-template-columns: 1fr;
+  }
+}
+.dos > * {
+  min-width: 0;
 }
 
 .contador {
@@ -394,7 +403,7 @@ fieldset:disabled {
   gap: 0.4rem;
 }
 .segmentos button {
-  min-height: 44px;
+  min-height: 48px;
   padding: 0.5rem 0.4rem;
   font-size: 0.85rem;
   font-weight: 550;
@@ -555,6 +564,10 @@ fieldset:disabled {
 .tarjeta svg {
   color: var(--tenue);
   flex: 0 0 auto;
+}
+/* Dentro de un botón de color el icono va con el texto: en tenue se perdía (G-E-06). */
+.tarjeta .primario svg {
+  color: inherit;
 }
 
 .etiqueta {
@@ -818,6 +831,29 @@ fieldset:disabled {
 .acciones .secundario {
   flex: 0 0 auto;
 }
+/* Con el texto al 200 % los dos botones no caben en una fila: se apilan en vez de recortarse
+   (relevo-gemini/E, G-E-01). */
+.acciones {
+  flex-wrap: wrap;
+}
+.acciones > * {
+  min-width: 0;
+  white-space: normal;
+}
+/* Nada empuja la página hacia un lado: identificadores, rutas y palabras largas se parten. */
+main,
+.hoja-cuerpo {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+code {
+  overflow-wrap: anywhere;
+}
+/* Los enlaces del pie, sueltos en su línea, con altura de dedo (G-E-05). */
+.pie a {
+  display: inline-block;
+  padding: 0.75rem 0;
+}
 
 .confirmar {
   padding: 0.9rem;
@@ -1044,7 +1080,7 @@ pre {
 }
 .sugerencias button {
   width: 100%;
-  min-height: 44px;
+  min-height: 48px;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -1559,4 +1595,93 @@ select:focus {
 .ficha-texto {
   line-height: 1.5;
   hyphens: auto;
+}
+
+/* --- Cuenta y sincronización --------------------------------------------------------- */
+.nube-bloque {
+  margin: 1.25rem 0;
+  padding-top: 1rem;
+  border-top: 1px solid var(--linea);
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+.nube-fila {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.nube-acciones {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+.nube-alcance {
+  border: 1px solid var(--linea);
+  border-radius: var(--radio);
+  padding: 0.5rem 0.75rem;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.nube-alcance legend {
+  font-weight: 600;
+  font-size: 0.9rem;
+  padding: 0 0.3rem;
+}
+.nube-alcance label,
+.nube-visto {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  min-height: 48px;
+  padding: 0.3rem 0;
+  font-weight: 400;
+}
+.nube-alcance input,
+.nube-visto input {
+  width: 1.4rem;
+  height: 1.4rem;
+  flex: 0 0 auto;
+  margin-top: 0.15rem;
+  accent-color: var(--verde);
+}
+.foto-grande {
+  margin: 0;
+}
+.foto-grande figcaption {
+  font-size: 0.85rem;
+}
+label.otra-foto {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  cursor: pointer;
+  border: 1px solid var(--linea);
+  border-radius: var(--radio);
+  background: var(--lienzo);
+  font-weight: 600;
+  min-height: 48px;
+  padding: 0.4rem 0.75rem;
+  margin: 0.4rem 0;
+}
+.notas-obs textarea {
+  margin-top: 0.3rem;
+}
+
+label.comprobar-copia {
+  display: inline-flex;
+  min-height: 48px;
+  align-items: center;
+  cursor: pointer;
+}
+.tarjeta.destacada ol {
+  margin: 0;
+  padding-left: 1.2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
 }

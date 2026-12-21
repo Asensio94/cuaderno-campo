@@ -12,7 +12,8 @@
 import { anotarAnalisisDeImagen } from '../campo.ts';
 import type { HipotesisDeModelo, Medio, Observacion } from '../campo.ts';
 import { leer } from '../medios.ts';
-import { abrir, catalogo } from '../modelos/paquete.ts';
+import { abrir, catalogo, compararPesos } from '../modelos/paquete.ts';
+import { modeloAdmitido } from '../edicion.ts';
 import type { Cabecera, Paquete } from '../modelos/paquete.ts';
 import { analizar, identificadoPorDe, parsearEtiquetas } from './logica.ts';
 import type { Etiqueta } from './logica.ts';
@@ -24,14 +25,17 @@ export class ErrorImagen extends Error {}
 
 export type Informar = (mensaje: string) => void;
 
-/** Los paquetes instalados que son modelos de imagen: los que dicen `ejecutor: onnx`. */
+/** Los paquetes instalados que son modelos de imagen: `ejecutor: onnx` **y** con `entrada` (cómo
+ * se prepara la foto), que BirdNET no tiene; y que esta edición admite por su licencia
+ * (relevo-gemini/D, G-D-02). */
 export async function modelosInstalados(): Promise<Paquete[]> {
   const todos = await catalogo();
   const porModelo = new Map<string, Paquete>();
   for (const p of todos) {
-    if (!p.cabecera || p.parcial || p.cabecera.ejecutor !== 'onnx') continue;
+    if (!p.cabecera || p.parcial || p.cabecera.ejecutor !== 'onnx' || !p.cabecera.entrada) continue;
+    if (!modeloAdmitido(p.cabecera.licencia)) continue;
     const otro = porModelo.get(p.cabecera.modelo);
-    if (!otro || otro.cabecera!.pesos < p.cabecera.pesos) porModelo.set(p.cabecera.modelo, p);
+    if (!otro || compararPesos(otro.cabecera!.pesos ?? '', p.cabecera.pesos ?? '') < 0) porModelo.set(p.cabecera.modelo, p);
   }
   return [...porModelo.values()].sort((a, b) => a.cabecera!.modelo.localeCompare(b.cabecera!.modelo));
 }

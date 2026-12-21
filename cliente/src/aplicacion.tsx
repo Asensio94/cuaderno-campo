@@ -16,7 +16,9 @@ import {
   SENSIBILIDADES,
   aceptarIdentificacion,
   anotar,
+  adjuntarMedio,
   anotarNota,
+  revisarNota,
   asegurarPersistencia,
   cerrarSalida,
   declararCuaderno,
@@ -41,13 +43,14 @@ import type {
   Sensibilidad,
 } from './campo.ts';
 import { FormularioCaracteres, ResumenCaracteres, gruposApuntados } from './caracteres.tsx';
+import { actualizarAhora, useVersion } from './actualizar.ts';
 import { exportarCopia, importarCopia } from './copia.ts';
+import { describirDescartes, describirDivergencias } from './rescate.ts';
 import type { Restaurada } from './copia.ts';
 import { useGps } from './gps.ts';
 import type { EstadoGps } from './gps.ts';
 import { useInstalacion } from './instalar.ts';
 import type { Instalacion } from './instalar.ts';
-import { urlDe } from './medios.ts';
 import {
   Aviso,
   BuscadorTaxon,
@@ -66,6 +69,11 @@ import {
 } from './piezas.tsx';
 import type { Eleccion } from './piezas.tsx';
 import { PanelBirdnet } from './birdnet/panel.tsx';
+import { PantallaNube, resumenSinc, useEstadoSinc } from './pantalla-nube.tsx';
+import { alRecibir, arrancar as arrancarSinc, avisarDeCambio, medioVisible, traerOriginal } from './sinc/servicio.ts';
+import { configuracion as configuracionNube, vinculo as vinculoNube } from './sinc/sesion.ts';
+import * as mudanza from './mudanza.ts';
+import { describir as describirComprobacion } from './mudanza-logica.ts';
 import { PanelImagen } from './imagen/panel.tsx';
 import { PantallaMapa } from './pantalla-mapa.tsx';
 import type { PuntoMapa } from './pantalla-mapa.tsx';
@@ -82,26 +90,29 @@ const ETIQUETA: Record<Sensibilidad, string> = {
   retenido: 'Retenida',
 };
 
-/** Una URL de objeto para un medio de OPFS, revocada al desmontar o al cambiar de hash. */
-function useUrlMedio(hash: string): string | null {
-  const [url, setUrl] = useState<string | null>(null);
+/** Una URL de objeto para un medio, revocada al desmontar o al cambiar de hash. Lo mejor que
+ * haya en el aparato: el fichero propio, el original bajado de la nube o su miniatura
+ * (sinc/servicio.ts). `origen` dice cuál, para ofrecer traer el original. */
+function useMedio(hash: string, version = 0): { url: string | null; origen: 'local' | 'nube' | 'mini' | null } {
+  const [medio, setMedio] = useState<{ url: string | null; origen: 'local' | 'nube' | 'mini' | null }>({ url: null, origen: null });
   useEffect(() => {
     let vivo = true;
     let actual: string | null = null;
-    void urlDe(hash).then((u) => {
-      if (!vivo) {
-        if (u) URL.revokeObjectURL(u);
-        return;
-      }
-      actual = u;
-      setUrl(u);
+    void medioVisible(hash).then((m) => {
+      if (!vivo) return;
+      actual = m ? URL.createObjectURL(m.fichero) : null;
+      setMedio({ url: actual, origen: m?.origen ?? null });
     });
     return () => {
       vivo = false;
       if (actual) URL.revokeObjectURL(actual);
     };
-  }, [hash]);
-  return url;
+  }, [hash, version]);
+  return medio;
+}
+
+function useUrlMedio(hash: string): string | null {
+  return useMedio(hash).url;
 }
 
 function Miniatura({ hash, grande = false }: { hash: string; grande?: boolean }) {
@@ -110,9 +121,53 @@ function Miniatura({ hash, grande = false }: { hash: string; grande?: boolean })
   return url ? <img className={clase} src={url} alt="" /> : <span className={`${clase} vacia`} />;
 }
 
+/** La foto en el detalle. En el ordenador lo que hay al principio es la miniatura: el original
+ * se trae al pedirlo, que es cuando se va a mirar con la guía al lado. */
+function FotoGrande({ hash }: { hash: string }) {
+  const [version, setVersion] = useState(0);
+  const [trayendo, setTrayendo] = useState(false);
+  const { url, origen } = useMedio(hash, version);
+  return (
+    <figure className="foto-grande">
+      {url ? (
+        <a href={url} target="_blank" rel="noopener noreferrer">
+          <img className="foto grande" src={url} alt="Foto de la observación" />
+        </a>
+      ) : (
+        <span className="foto grande vacia" />
+      )}
+      {(origen === 'mini' || origen === null) && configuracionNube() && (
+        <figcaption>
+          <button
+            type="button"
+            className="enlace"
+            disabled={trayendo}
+            onClick={() => {
+              setTrayendo(true);
+              void traerOriginal(hash).finally(() => {
+                setTrayendo(false);
+                setVersion((n) => n + 1);
+              });
+            }}
+          >
+            {trayendo ? 'Trayendo…' : origen === 'mini' ? 'Miniatura. Traer la foto entera' : 'La foto no está en este aparato. Traerla'}
+          </button>
+        </figcaption>
+      )}
+    </figure>
+  );
+}
+
 function Sonido({ hash }: { hash: string }) {
-  const url = useUrlMedio(hash);
-  return url ? <audio controls preload="metadata" src={url} /> : null;
+  const [version, setVersion] = useState(0);
+  const { url } = useMedio(hash, version);
+  if (url) return <audio controls preload="metadata" src={url} />;
+  if (!configuracionNube()) return null;
+  return (
+    <button type="button" className="enlace" onClick={() => void traerOriginal(hash).then(() => setVersion((n) => n + 1))}>
+      El audio no está en este aparato. Traerlo
+    </button>
+  );
 }
 
 const mmss = (s: number) =>
@@ -384,6 +439,16 @@ function describirRestauracion(r: Restaurada): string {
     `${plural(r.sucesosNuevos, 'suceso nuevo', 'sucesos nuevos')}` +
       (r.sucesosRepetidos ? ` (${r.sucesosRepetidos} ya estaban)` : ''),
   ];
+  if (r.sucesosRecuperados) {
+    partes.push(
+      `${plural(r.sucesosRecuperados, 'apunte recupera', 'apuntes recuperan')} la posición exacta o los datos de la foto que la nube no guarda`,
+    );
+  }
+  if (r.sucesosApartados) {
+    partes.push(
+      `${plural(r.sucesosApartados, 'apunte apartado', 'apuntes apartados')} para revisar: traían una posición o unos datos de foto que no se pueden acreditar como los originales, y se ha dejado lo que había`,
+    );
+  }
   if (r.mediosGuardados || r.mediosYaEstaban) {
     partes.push(
       `${plural(r.mediosGuardados, 'medio guardado', 'medios guardados')}` +
@@ -400,7 +465,7 @@ function describirRestauracion(r: Restaurada): string {
     varios: ' La copia traía varios cuadernos.',
     ninguno: '',
   }[r.cuaderno];
-  return `Restaurados ${partes.join(', ')}.${cuaderno}`;
+  return `Restaurados ${partes.join(', ')}.${cuaderno}${describirDescartes(r.descartes)}${describirDivergencias(r.divergencias)}`;
 }
 
 /** El botón de restaurar con su selector de fichero escondido. Sirve en el alta —un teléfono
@@ -500,7 +565,149 @@ function CopiaSeguridad({ nombre, recargar }: { nombre: string; recargar: () => 
           Restaurar…
         </Restaurador>
       </div>
+      <label className="enlace comprobar-copia">
+        Comprobar una copia contra este aparato…
+        <input
+          type="file"
+          accept=".zip,application/zip"
+          hidden
+          onChange={(e) => {
+            const fichero = e.target.files?.[0];
+            e.target.value = '';
+            if (!fichero) return;
+            setOcupado(true);
+            setMensaje(null);
+            mudanza
+              .comprobar(fichero)
+              .then((c) =>
+                setMensaje({
+                  tono: c.completa ? 'bien' : 'flojo',
+                  texto: (c.completa ? 'Todo lo de la copia está en este aparato. ' : 'A este aparato le falta parte de la copia: restaúrala otra vez. ') + describirComprobacion(c),
+                }),
+              )
+              .catch((error: unknown) => setMensaje({ tono: 'mal', texto: error instanceof Error ? error.message : String(error) }))
+              .finally(() => setOcupado(false));
+          }}
+        />
+      </label>
       {mensaje && <Aviso tono={mensaje.tono}>{mensaje.texto}</Aviso>}
+    </section>
+  );
+}
+
+/** Una versión nueva de la aplicación. Solo en el inicio: ahí no hay nada a medio escribir. */
+/** Una lectora puede apuntar en su aparato (es su cuaderno de campo), pero eso no sube nunca:
+ * que lo sepa antes de escribir, no después (relevo-gemini/B, G-B-01). */
+function AvisoSoloLectura() {
+  useEstadoSinc(); // el papel puede cambiar en cualquier ciclo
+  if (vinculoNube()?.rol !== 'lector') return null;
+  return (
+    <p className="aviso" role="status">
+      Este cuaderno lo compartieron contigo para ver. Lo que apuntes aquí se queda en este aparato y no
+      sube a la nube.
+    </p>
+  );
+}
+
+function AvisoVersion() {
+  const version = useVersion();
+  const [ocupado, setOcupado] = useState(false);
+  if (version === 'al_dia') return null;
+  if (version === 'cambiada_en_otra_pestana') {
+    return (
+      <p className="aviso" role="status">
+        La aplicación se ha actualizado en otra pestaña.{' '}
+        <button type="button" className="enlace" onClick={() => location.reload()}>
+          Recargar esta
+        </button>
+      </p>
+    );
+  }
+  return (
+    <p className="ayuda" role="status">
+      Hay una versión nueva de la aplicación. Se pondrá sola la próxima vez que abras el cuaderno;
+      lo apuntado no cambia.{' '}
+      <button
+        type="button"
+        className="enlace"
+        disabled={ocupado}
+        onClick={() => {
+          setOcupado(true);
+          void actualizarAhora().finally(() => setOcupado(false));
+        }}
+      >
+        {ocupado ? 'Actualizando…' : 'Actualizar ahora'}
+      </button>
+    </p>
+  );
+}
+
+/** El aviso de mudanza, solo en la dirección antigua y solo si la construcción trae la nueva.
+ * No redirige: explica, pide la copia primero y deja esta dirección como estaba. */
+function AvisoMudanza({ nombre }: { nombre: string }) {
+  const nuevo = mudanza.destino();
+  const [paso, setPaso] = useState(mudanza.paso());
+  const [ocupado, setOcupado] = useState(false);
+  if (!nuevo) return null;
+  const poner = (p: mudanza.Paso) => {
+    mudanza.marcar(p);
+    setPaso(p);
+  };
+  if (paso === 'hecha') {
+    return (
+      <p className="ayuda">
+        Dijiste que ya tienes el cuaderno en <a href={nuevo}>{new URL(nuevo).host}</a>. Aquí no se ha
+        borrado nada: esta dirección sigue sirviendo de rescate.{' '}
+        <button type="button" className="enlace" onClick={() => poner('aviso')}>
+          Volver a ver los pasos
+        </button>
+      </p>
+    );
+  }
+  return (
+    <section className="tarjeta destacada" aria-label="Cambio de dirección">
+      <strong>El cuaderno cambia de dirección</strong>
+      <p>
+        A partir de ahora se usa en <strong>{new URL(nuevo).host}</strong>. Lo que has apuntado
+        vive en este navegador y <strong>no se muda solo</strong>: hay que llevarlo en una copia.
+        Esta dirección seguirá funcionando y aquí no se borra nada.
+      </p>
+      <ol>
+        <li>
+          Guarda una copia desde aquí.{' '}
+          <button
+            type="button"
+            className="secundario compacto"
+            disabled={ocupado}
+            onClick={() => {
+              setOcupado(true);
+              void exportarCopia(nombre)
+                .then((r) => {
+                  if (r.destino !== 'cancelada') poner('copiada');
+                })
+                .finally(() => setOcupado(false));
+            }}
+          >
+            {ocupado ? 'Empaquetando…' : paso === 'copiada' ? 'Guardar otra copia' : 'Guardar copia'}
+          </button>
+        </li>
+        <li>
+          {paso === 'copiada' ? (
+            <>
+              Abre <a href={nuevo} target="_blank" rel="noopener noreferrer">{nuevo}</a>, instálala y
+              elige «Restaurar una copia».
+            </>
+          ) : (
+            'Después, abre la dirección nueva y restaura esa copia allí (el enlace aparece al guardar la copia).'
+          )}
+        </li>
+        <li>Allí, «Comprobar una copia contra este aparato» te dice si ha llegado todo.</li>
+      </ol>
+      {paso === 'copiada' && (
+        <button type="button" className="enlace" onClick={() => poner('hecha')}>
+          Ya lo tengo en la dirección nueva
+        </button>
+      )}
     </section>
   );
 }
@@ -562,7 +769,7 @@ function Segmentos({ valor, cambiar }: { valor: Sensibilidad; cambiar: (v: Sensi
 
 // --- Alta -------------------------------------------------------------------------------
 
-function Alta({ hecho }: { hecho: () => void }) {
+function Alta({ hecho, nube }: { hecho: () => void; nube: () => void }) {
   const [nombre, setNombre] = useState('');
   const [observador, setObservador] = useState('');
   const [guardando, setGuardando] = useState(false);
@@ -607,6 +814,14 @@ function Alta({ hecho }: { hecho: () => void }) {
         </Restaurador>
       </p>
       {restauracion && <Aviso tono={restauracion.tono}>{restauracion.texto}</Aviso>}
+      {configuracionNube() && (
+        <p className="restaurar">
+          ¿Lo tienes en tu cuenta?{' '}
+          <button type="button" className="enlace" onClick={nube}>
+            Traerlo de la nube
+          </button>
+        </p>
+      )}
 
       <label>
         <span>Nombre del cuaderno</span>
@@ -648,9 +863,11 @@ function Inicio({
   series,
   mapa,
   modelos,
+  nube,
   recargar,
 }: {
   campo: EstadoCampo;
+  nube: () => void;
   instalacion: Instalacion;
   abrir: () => void;
   ver: (id: string) => void;
@@ -661,6 +878,7 @@ function Inicio({
 }) {
   const [localidad, setLocalidad] = useState('');
   const [empezando, setEmpezando] = useState(false);
+  const sinc = useEstadoSinc();
   const cuaderno = campo.cuaderno;
   const pasadas = campo.salidas.filter((s) => s.cerrada);
   if (!cuaderno) return null;
@@ -691,6 +909,10 @@ function Inicio({
           </button>
         )}
       </header>
+
+      <AvisoVersion />
+      <AvisoSoloLectura />
+      <AvisoMudanza nombre={cuaderno.nombre} />
 
       {campo.abierta ? (
         <button type="button" className="tarjeta abierta" onClick={abrir}>
@@ -752,6 +974,15 @@ function Inicio({
           <span className="etiqueta">Modelos y fichas</span>
           <strong>Oír los audios y mirar las fotos aquí</strong>
           <span className="tenue">BirdNET+ V3.0, PlantCLEF y FungiTastic en el aparato, sin cobertura; y la ficha de cada especie</span>
+        </span>
+        <Icono n="flecha" />
+      </button>
+
+      <button type="button" className="tarjeta series" onClick={nube}>
+        <span className="tarjeta-texto">
+          <span className="etiqueta">Cuenta y sincronización</span>
+          <strong>Verlo también en el ordenador, y compartirlo</strong>
+          <span className="tenue">{resumenSinc(sinc)}</span>
         </span>
         <Icono n="flecha" />
       </button>
@@ -959,6 +1190,7 @@ function PantallaSalida({
           <Icono n="pin" />
         </button>
       </header>
+      <AvisoSoloLectura />
       {abierta && <Gps gps={gps} />}
 
       {entradas.length === 0 ? (
@@ -1116,6 +1348,7 @@ function HojaObservacion({
     <Hoja
       titulo="Observación"
       cerrar={cancelar}
+      sinGuardar={eleccion !== null || comentario.trim() !== '' || cuantos !== null || foto !== null || sonido !== null || Object.keys(caracteres).length > 0}
       pie={
         <>
           {error !== null && <Aviso tono="mal">{error}</Aviso>}
@@ -1210,6 +1443,7 @@ function HojaNota({
     <Hoja
       titulo="Nota"
       cerrar={cancelar}
+      sinGuardar={cuerpo.trim() !== ''}
       pie={
         <button
           type="button"
@@ -1257,6 +1491,40 @@ function taxonesNombrados(o: Observacion): { gbifKey: number; nombre: string }[]
   return lista;
 }
 
+/** Las notas de una observación: lo que se escribe después, con la guía al lado. Se añaden y
+ * se reescriben; cada cambio es otro suceso y el anterior sigue en el registro. */
+function NotasDeObservacion({ o, notas, salidaId, hecho }: { o: Observacion; notas: readonly Nota[]; salidaId: string; hecho: () => void }) {
+  const suyas = notas.filter((n) => n.ocurrenciaId === o.id);
+  const [nueva, setNueva] = useState('');
+  const [editando, setEditando] = useState<{ id: string; texto: string } | null>(null);
+  return (
+    <div className="campo notas-obs">
+      <span>Notas de esta observación</span>
+      {suyas.map((n) =>
+        editando?.id === n.id ? (
+          <div key={n.id}>
+            <textarea rows={3} value={editando.texto} onChange={(e) => setEditando({ id: n.id, texto: e.target.value })} />
+            <button type="button" className="secundario compacto" disabled={!editando.texto.trim()} onClick={() => void revisarNota(n.id, editando.texto.trim()).then(() => { setEditando(null); hecho(); })}>
+              Guardar
+            </button>
+          </div>
+        ) : (
+          <p key={n.id} className="que">
+            {n.cuerpo}{' '}
+            <button type="button" className="enlace" onClick={() => setEditando({ id: n.id, texto: n.cuerpo })}>
+              Reescribir
+            </button>
+          </p>
+        ),
+      )}
+      <textarea rows={2} value={nueva} onChange={(e) => setNueva(e.target.value)} placeholder="Lo que dice la guía, dudas, qué mirar la próxima vez…" />
+      <button type="button" className="secundario compacto" disabled={!nueva.trim()} onClick={() => void anotarNota({ salidaId, cuerpo: nueva.trim(), ocurrenciaId: o.id }).then(() => { setNueva(''); hecho(); })}>
+        Añadir nota
+      </button>
+    </div>
+  );
+}
+
 function Detalle({
   o,
   observador,
@@ -1264,11 +1532,14 @@ function Detalle({
   refrescar,
   verSerie,
   salidaId,
+  notas,
   abrirModelos,
   verFicha,
   cerrar,
 }: {
   o: Observacion;
+  /** Las notas de la salida; aquí se enseñan las que cuelgan de esta observación. */
+  notas: readonly Nota[];
   observador: string;
   /** Tras una corrección o una retractación: se vuelve a la salida. */
   hecho: () => void;
@@ -1375,9 +1646,25 @@ function Detalle({
       {o.fotos.length > 0 && (
         <div className="fotos grandes">
           {o.fotos.map((h) => (
-            <Miniatura key={h} hash={h} grande />
+            <FotoGrande key={h} hash={h} />
           ))}
         </div>
+      )}
+      {!o.retractada && (
+        <label className="secundario compacto otra-foto">
+          <Icono n="mas" tam={18} />
+          {o.fotos.length > 0 ? 'Añadir otra foto' : 'Añadir una foto'}
+          <input
+            type="file"
+            accept="image/*"
+            hidden
+            onChange={(e) => {
+              const fichero = e.target.files?.[0];
+              e.target.value = '';
+              if (fichero) void adjuntarMedio(o.id, fichero).then(refrescar);
+            }}
+          />
+        </label>
       )}
 
       {o.sonidos.length > 0 && (
@@ -1448,6 +1735,7 @@ function Detalle({
           <textarea value={comentario} onChange={(e) => setComentario(e.target.value)} rows={3} />
         </label>
         <ContextoPublico texto={o.comentario} />
+        <NotasDeObservacion o={o} notas={notas} salidaId={salidaId} hecho={refrescar} />
         <div className="campo">
           <span>Cuántos</span>
           <Contador valor={cuantos} cambiar={setCuantos} />
@@ -1507,6 +1795,7 @@ type Pantalla =
     }
   | { readonly tipo: 'mapa'; readonly volverA: 'inicio' | 'salida' }
   | { readonly tipo: 'modelos'; readonly volverA: 'inicio' | 'salida' }
+  | { readonly tipo: 'nube' }
   | {
       readonly tipo: 'ficha';
       readonly gbifKey: number;
@@ -1526,6 +1815,9 @@ export function Aplicacion() {
   const instalacion = useInstalacion();
 
   const recargar = useCallback(() => {
+    // Cada recarga viene de haber apuntado algo o de haber recibido algo: se avisa a la
+    // sincronización, que sube dentro de unos segundos si el cuaderno está vinculado.
+    avisarDeCambio();
     void estado(viendo ?? undefined).then(
       (e) => {
         setCampo(e);
@@ -1544,7 +1836,10 @@ export function Aplicacion() {
     );
   }, [viendo]);
   useEffect(recargar, [recargar]);
+  // Lo que baje de la nube se ve sin tocar nada.
+  useEffect(() => alRecibir(recargar), [recargar]);
   useEffect(() => {
+    arrancarSinc();
     void asegurarPersistencia().then(setPersistente);
     // El árbol de Aves se carga en SQLite la primera vez; que no sea al escribir la primera
     // letra en el buscador. Si falla, el buscador lo reintenta él.
@@ -1565,7 +1860,19 @@ export function Aplicacion() {
 
   if (fallo !== null) return <Atascado motivo={fallo} reintentar={recargar} />;
   if (campo === null) return <p className="cargando">Abriendo el cuaderno…</p>;
-  if (campo.cuaderno === null) return <Alta hecho={recargar} />;
+  if (pantalla.tipo === 'nube') {
+    return (
+      <PantallaNube
+        nombreCuaderno={campo.cuaderno?.nombre ?? null}
+        observador={campo.cuaderno?.observador ?? ''}
+        cerrar={() => {
+          setPantalla({ tipo: campo.cuaderno ? 'inicio' : 'auto' });
+          recargar();
+        }}
+      />
+    );
+  }
+  if (campo.cuaderno === null) return <Alta hecho={recargar} nube={() => setPantalla({ tipo: 'nube' })} />;
 
   // Al arrancar con una salida abierta se entra directamente en ella: es a lo que se viene.
   if (pantalla.tipo === 'auto') {
@@ -1655,6 +1962,7 @@ export function Aplicacion() {
           series={() => setPantalla({ tipo: 'series', volverA: 'inicio' })}
           mapa={() => setPantalla({ tipo: 'mapa', volverA: 'inicio' })}
           modelos={() => setPantalla({ tipo: 'modelos', volverA: 'inicio' })}
+          nube={() => setPantalla({ tipo: 'nube' })}
           recargar={recargar}
         />
       </>
@@ -1710,6 +2018,7 @@ export function Aplicacion() {
           refrescar={recargar}
           verSerie={(semilla) => setPantalla({ tipo: 'series', semilla, volverA: 'salida' })}
           salidaId={campo.salida.id}
+          notas={campo.notas}
           abrirModelos={() => setPantalla({ tipo: 'modelos', volverA: 'salida' })}
           verFicha={(gbifKey, nombre) =>
             setPantalla({

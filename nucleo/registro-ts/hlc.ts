@@ -10,6 +10,10 @@ export const ANCHO_FISICO = 13;
 export const ANCHO_CONTADOR = 5;
 export const MAX_CONTADOR = 10 ** ANCHO_CONTADOR - 1;
 export const MAX_FISICO = 10 ** ANCHO_FISICO - 1;
+/** Un día. Una marca ajena más adelantada que esto respecto al reloj de la máquina no se adopta:
+ * es un reloj estropeado (o mala fe), y adoptarla dejaría a este aparato escribiendo en ese
+ * futuro, sin milisegundos que avanzar (segunda revisión de Fable, N1). */
+export const MARGEN_ADELANTO_MS = 24 * 60 * 60 * 1000;
 
 const PATRON = /^(\d{13})-(\d{5})-([A-Za-z0-9_-]{1,64})$/;
 const DISPOSITIVO = /^[A-Za-z0-9_-]{1,64}$/;
@@ -69,8 +73,18 @@ export class Reloj {
     return this.marca();
   }
 
+  /** ¿Está esa marca más adelantada de lo que se adopta? Quien recibe lo usa para avisar. */
+  static adelantada(ajena: Marca | string, ahoraMs: number): boolean {
+    const otra = typeof ajena === 'string' ? analizar(ajena) : ajena;
+    return otra.fisicoMs > ahoraMs + MARGEN_ADELANTO_MS;
+  }
+
   recibir(ajena: Marca | string, ahoraMs: number): Marca {
     const otra = typeof ajena === 'string' ? analizar(ajena) : ajena;
+    // Más allá del margen no se adopta: se sigue con el reloj propio. Lo que se escriba aquí
+    // quedará antes que ese apunte, que es lo que pasaba con cualquier reloj adelantado antes de
+    // recibir marcas; a cambio, un solo apunte no deja el cuaderno sin poder escribirse.
+    if (Reloj.adelantada(otra, ahoraMs)) return this.emitir(ahoraMs);
     const anterior = this.fisicoMs;
     this.fisicoMs = Math.max(anterior, otra.fisicoMs, ahoraMs);
     if (this.fisicoMs === anterior && anterior === otra.fisicoMs) {
@@ -87,7 +101,12 @@ export class Reloj {
 
   private marca(): Marca {
     if (this.contador > MAX_CONTADOR) {
-      throw new ErrorHlc('contador HLC desbordado en el mismo milisegundo');
+      // El contador se acaba (un reloj parado en un milisegundo futuro, o 100 000 apuntes en el
+      // mismo): se pasa al milisegundo siguiente. El orden se conserva, porque la marca nueva
+      // es mayor que cualquiera de ese milisegundo, y el reloj nunca queda en un estado del
+      // que no pueda emitir (N1).
+      this.fisicoMs += 1;
+      this.contador = 0;
     }
     if (this.fisicoMs > MAX_FISICO) {
       throw new ErrorHlc('milisegundos fuera del ancho de 13 dígitos');
