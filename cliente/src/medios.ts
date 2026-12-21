@@ -12,6 +12,7 @@
 // se reserva los nombres de sus ficheros.
 
 import { directorio } from './perfil.ts';
+import { huellaRecordada } from './sinc/cache-nube.ts';
 
 // El del perfil abierto; para el cuaderno de siempre, `medios`, como siempre (perfil.ts).
 const DIRECTORIO = directorio('medios');
@@ -94,7 +95,8 @@ async function leerSinComprobar(hash: string): Promise<File | null> {
 export async function leer(hash: string): Promise<File | null> {
   const fichero = await leerSinComprobar(hash);
   if (!fichero) return null;
-  return (await sha256(await fichero.arrayBuffer())) === hash ? fichero : null;
+  // Sin rehacer la cuenta si ya se hizo y el fichero no ha cambiado (hallazgo 6 de Codex).
+  return (await huellaRecordada(`medio/${hash}`, fichero)) === hash ? fichero : null;
 }
 
 /** URL de objeto para pintar el medio. Quien la pide es responsable de revocarla. */

@@ -342,3 +342,34 @@ test('hallazgo 4: dos versiones válidas del mismo apunte no pasan en silencio, 
     assert.match(r.descartes[0].motivo, /versiones distintas/);
   }
 });
+
+test('hallazgo 7: la misma base, leída por el cliente y por Python, da los mismos apuntes', async () => {
+  const { mkdtempSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { execFileSync } = await import('node:child_process');
+  const carpeta = mkdtempSync(join(tmpdir(), 'cdc-equivalencia-'));
+  try {
+    const ruta = join(carpeta, 'campo.sqlite');
+    const movil = await telefono();
+    const nube = await comoEnLaNube(movil);
+    const ordenador = await Almacen.abrir(abrirSqliteNode(ruta), { conciliador: conciliarRedaccion });
+    await bajar(ordenador, nube);
+    assert.equal((await ordenador.anadir((await copiaDe(movil)).sucesos, { verificar: true })).sustituidos, 3);
+    const vigente = (await ordenador.todos()).map((s) => s.carga_sha256);
+    await ordenador.cerrar();
+    const leido = JSON.parse(
+      execFileSync('python', ['-c', [
+        'import json, sys',
+        'from nucleo.registro.almacen import Almacen',
+        'a = Almacen.abrir(sys.argv[1])',
+        'print(json.dumps({"vigente": [s.carga_sha256 for s in a.todos()], "base": [s.carga_sha256 for s in a.todos_tal_cual()]}))',
+      ].join('\n'), ruta], { encoding: 'utf8' }),
+    );
+    assert.deepEqual(leido.vigente, vigente, 'Python ve los originales restaurados, como el cliente');
+    assert.deepEqual(leido.base, nube.map((s) => s.carga_sha256), 'y la tabla tal cual sigue siendo lo que bajó');
+    assert.notDeepEqual(leido.vigente, leido.base);
+  } finally {
+    rmSync(carpeta, { recursive: true, force: true });
+  }
+});

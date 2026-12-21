@@ -13,6 +13,7 @@
 
 import { almacen, cuadernoId, dispositivoId } from '../campo.ts';
 import { carpeta } from '../ficheros.ts';
+import { crearCacheNube } from './cache-nube.ts';
 import { leer } from '../medios.ts';
 import { directorio } from '../perfil.ts';
 import { miniaturaEnLienzo, prepararArchivo } from './archivos.ts';
@@ -239,21 +240,8 @@ async function sha256(b: ArrayBuffer): Promise<string> {
   return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', b))).map((x) => x.toString(16).padStart(2, '0')).join('');
 }
 
-async function enCache(clase: 'mini' | 'original', hash: string): Promise<File | null> {
-  try {
-    return await (await (await dirNube(clase)).getFileHandle(hash)).getFile();
-  } catch {
-    return null;
-  }
-}
-
-async function guardarEnCache(clase: 'mini' | 'original', hash: string, datos: ArrayBuffer): Promise<void> {
-  const dir = await dirNube(clase);
-  const manejador = await dir.getFileHandle(hash, { create: true });
-  const flujo = await manejador.createWritable();
-  await flujo.write(datos);
-  await flujo.close();
-}
+// Comprobada contra la huella con que se bajó (cache-nube.ts, hallazgo 6 de Codex).
+const { enCache, guardarEnCache } = crearCacheNube(dirNube);
 
 /** Trae un archivo de la nube y lo comprueba contra el hash que el servidor anotó al subirlo.
  * Si no cuadra, no se guarda ni se enseña. */
@@ -262,7 +250,7 @@ async function traer(cuaderno: string, hash: string, clase: 'mini' | 'original',
   const blob = await r.bajarArchivo(cuaderno, hash, clase);
   const datos = await blob.arrayBuffer();
   if ((await sha256(datos)) !== esperado) return null;
-  await guardarEnCache(clase, hash, datos).catch(() => undefined);
+  await guardarEnCache(clase, hash, datos, esperado).catch(() => undefined);
   return new File([datos], hash, { type: blob.type });
 }
 

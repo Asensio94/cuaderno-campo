@@ -9,6 +9,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { edadSegundos, reintentarGps } from './gps.ts';
+import { apilar } from './pila-hojas.ts';
 import type { EstadoGps } from './gps.ts';
 import { asegurarTaxones, buscarTaxones } from './taxones.ts';
 import type { Taxon } from './taxones.ts';
@@ -319,9 +320,11 @@ export function Hoja({
   useEffect(() => {
     const antes = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const el = caja.current;
+    const apilada = apilar();
     if (el && !el.contains(document.activeElement)) el.focus();
     const tecla = (e: KeyboardEvent) => {
-      if (!el) return;
+      // Con dos hojas abiertas, solo la de arriba (hallazgo 8 de Codex).
+      if (!el || !apilada.arriba()) return;
       if (e.key === 'Escape') {
         e.preventDefault();
         const { cerrar: c, sinGuardar: s } = estado.current;
@@ -352,6 +355,7 @@ export function Hoja({
     document.addEventListener('keydown', tecla);
     return () => {
       document.removeEventListener('keydown', tecla);
+      apilada.quitar();
       if (antes && document.contains(antes)) antes.focus();
     };
   }, []);

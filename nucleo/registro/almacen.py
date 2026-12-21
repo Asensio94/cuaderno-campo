@@ -83,6 +83,21 @@ class Almacen:
         self.cx.row_factory = sqlite3.Row
         self.registro = registro or cargar()
 
+    @property
+    def _fuente(self) -> str:
+        """De dónde se leen los sucesos, igual que el gemelo TypeScript (almacen.ts, `fuente`).
+
+        Una base de un aparato que restauró originales sobre apuntes que bajaron redactados de la
+        nube tiene la vista `suceso_vigente`: la tabla `suceso` guarda lo redactado, tal cual
+        llegó, y la vista pone encima el original acreditado. Se lee de la vista, que es lo que
+        ve el cliente; `todos_tal_cual` da la tabla sin superposición (dictamen de Codex,
+        hallazgo 7).
+        """
+        hay = self.cx.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'view' AND name = 'suceso_vigente'"
+        ).fetchone()
+        return "suceso_vigente" if hay else "suceso"
+
     # --- Apertura ---------------------------------------------------------------------
 
     @classmethod
@@ -154,7 +169,7 @@ class Almacen:
         pueda desincronizarse de él.
         """
         ultimo = self.cx.execute(
-            "SELECT hlc, seq, carga_sha256 FROM suceso"
+            f"SELECT hlc, seq, carga_sha256 FROM {self._fuente}"
             " WHERE dispositivo_id = ? ORDER BY seq DESC LIMIT 1",
             (dispositivo_id,),
         ).fetchone()
@@ -205,7 +220,7 @@ class Almacen:
         for trozo in _trozos(ids, 400):  # el límite de parámetros de SQLite
             hueco = ",".join("?" * len(trozo))
             for fila in self.cx.execute(
-                f"SELECT * FROM suceso WHERE suceso_id IN ({hueco})", trozo
+                f"SELECT * FROM {self._fuente} WHERE suceso_id IN ({hueco})", trozo
             ):
                 existentes[fila["suceso_id"]] = _suceso_de_fila(fila)
 
@@ -355,7 +370,15 @@ class Almacen:
     # --- Lectura ----------------------------------------------------------------------
 
     def todos(self) -> list[Suceso]:
-        """Todo el registro, en orden de HLC. Lo usa la reconstrucción."""
+        """Todo el registro, en orden de HLC, con los originales restaurados encima si los hay.
+        Lo usa la reconstrucción."""
+        return [
+            _suceso_de_fila(f)
+            for f in self.cx.execute(f"SELECT * FROM {self._fuente} ORDER BY hlc, suceso_id")
+        ]
+
+    def todos_tal_cual(self) -> list[Suceso]:
+        """La tabla `suceso` sin superposición: lo que llegó, redactado incluido."""
         return [
             _suceso_de_fila(f)
             for f in self.cx.execute("SELECT * FROM suceso ORDER BY hlc, suceso_id")
@@ -374,7 +397,7 @@ class Almacen:
         return [
             _suceso_de_fila(f)
             for f in self.cx.execute(
-                "SELECT * FROM suceso WHERE dispositivo_id = ? AND seq > ?"
+                f"SELECT * FROM {self._fuente} WHERE dispositivo_id = ? AND seq > ?"
                 " ORDER BY seq LIMIT ?",
                 (dispositivo_id, desde_seq, limite),
             )
