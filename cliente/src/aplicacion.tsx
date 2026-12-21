@@ -71,7 +71,7 @@ import type { Eleccion } from './piezas.tsx';
 import { PanelBirdnet } from './birdnet/panel.tsx';
 import { PantallaNube, resumenSinc, useEstadoSinc } from './pantalla-nube.tsx';
 import { alRecibir, arrancar as arrancarSinc, avisarDeCambio, medioVisible, traerOriginal } from './sinc/servicio.ts';
-import { configuracion as configuracionNube } from './sinc/sesion.ts';
+import { configuracion as configuracionNube, vinculo as vinculoNube } from './sinc/sesion.ts';
 import * as mudanza from './mudanza.ts';
 import { describir as describirComprobacion } from './mudanza-logica.ts';
 import { PanelImagen } from './imagen/panel.tsx';
@@ -591,6 +591,19 @@ function CopiaSeguridad({ nombre, recargar }: { nombre: string; recargar: () => 
 }
 
 /** Una versión nueva de la aplicación. Solo en el inicio: ahí no hay nada a medio escribir. */
+/** Una lectora puede apuntar en su aparato (es su cuaderno de campo), pero eso no sube nunca:
+ * que lo sepa antes de escribir, no después (relevo-gemini/B, G-B-01). */
+function AvisoSoloLectura() {
+  useEstadoSinc(); // el papel puede cambiar en cualquier ciclo
+  if (vinculoNube()?.rol !== 'lector') return null;
+  return (
+    <p className="aviso" role="status">
+      Este cuaderno lo compartieron contigo para ver. Lo que apuntes aquí se queda en este aparato y no
+      sube a la nube.
+    </p>
+  );
+}
+
 function AvisoVersion() {
   const version = useVersion();
   const [ocupado, setOcupado] = useState(false);
@@ -893,6 +906,7 @@ function Inicio({
       </header>
 
       <AvisoVersion />
+      <AvisoSoloLectura />
       <AvisoMudanza nombre={cuaderno.nombre} />
 
       {campo.abierta ? (
@@ -1171,6 +1185,7 @@ function PantallaSalida({
           <Icono n="pin" />
         </button>
       </header>
+      <AvisoSoloLectura />
       {abierta && <Gps gps={gps} />}
 
       {entradas.length === 0 ? (

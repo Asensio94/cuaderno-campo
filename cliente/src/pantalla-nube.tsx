@@ -290,6 +290,12 @@ function Vinculado({ sinc, hacer, ocupado, nombre }: { sinc: Estado; hacer: Hace
             {r.redactados > 0 ? ` ${r.redactados} salieron sin posición exacta o sin metadatos.` : ''}
           </p>
         )}
+        {v.rol === 'lector' && (
+          <Aviso tono="flojo">
+            Solo lectura: lo que apuntes en este aparato no sube a la nube. Se queda aquí y entra en tus
+            copias.
+          </Aviso>
+        )}
         {r && r.archivosOmitidos.length > 0 && (
           <Aviso tono="flojo">
             {r.archivosOmitidos.length} archivo(s) no han subido: {r.archivosOmitidos[0].motivo}. Siguen en este aparato.
