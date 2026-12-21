@@ -69,7 +69,14 @@ Es el caso habitual si guardaste un ZIP hace unas semanas pero después seguiste
 - **Primero la copia, luego la nube:** pulsa **Restaurar una copia** en la bienvenida; después, en **Cuenta y sincronización**, entra con tu correo (código de 8 cifras o enlace) y activa la sincronización de ese cuaderno. Bajan solo los apuntes posteriores.
 - **Primero la nube, luego la copia:** pulsa **Traerlo de la nube** y, ya con el cuaderno abierto, **Restaurar…** con tu `.zip`.
 
-Qué ocurre en el segundo caso: los apuntes de tus observaciones sensibles que bajaron de la nube llegaron con la posición generalizada y sin EXIF, y en el `.zip` están con la posición exacta. La aplicación comprueba que el apunte de la copia es exactamente el original del que salió ese apunte redactado (reproduce byte a byte lo guardado) y lo coloca **encima**, sin borrar nada del registro y sin duplicar. Recuperas así las posiciones exactas y los EXIF de las fotos. Lo que el teléfono apuntó y nunca llegó a subir entra como nuevo y se sube en el siguiente ciclo. Si el `.zip` contiene un apunte con el mismo identificador pero distinto de lo que la nube pudo derivar de él, sigue siendo un conflicto y la restauración se detiene sin guardar nada (por seguridad, ante un archivo manipulado). El detalle técnico está en `docs/sincronizacion/diseno.md`, «Restaurar después de vincular».
+Qué ocurre en el segundo caso: los apuntes de tus observaciones sensibles que bajaron de la nube llegaron con la posición generalizada y sin EXIF, y en el `.zip` están con la posición exacta. Al bajar, la nube dice además cuál es la huella del original de cada apunte redactado. La aplicación solo acepta como original el apunte de la copia que tiene **esa** huella, y lo coloca **encima** de lo redactado, sin borrar nada del registro y sin duplicar. Recuperas así las posiciones exactas y los EXIF de las fotos. Lo que el teléfono apuntó y nunca llegó a subir entra como nuevo y se sube en el siguiente ciclo.
+
+Si algo no cuadra, no se pierde ni se impone:
+
+- **Un «original» que la nube no reconoce** (otra huella, o una copia restaurada antes de vincular que no coincide con lo que dice la nube): se **aparta**. Se ve lo acreditado, la versión dudosa se guarda aparte con su motivo y la restauración te dice cuántos apuntes se apartaron. Lo apartado viaja en las copias que hagas después.
+- **Un apunte dañado, o con otra versión de algo que ya tenías**: entra lo demás, y el mensaje final dice qué apunte y por qué. Solo se detiene un aparato desde el primer apunte que no se puede incorporar (por ejemplo, de un tipo que esta versión no conoce); lo anterior sí entra.
+
+El detalle técnico está en `docs/sincronizacion/diseno.md`, «Restaurar después de vincular».
 
 *Estado de la comprobación:* ejecutado con pruebas automáticas (`cliente/src/sinc/restaurar.test.ts`, sin servidor; `supabase/pruebas/recuperacion.test.ts`, contra la pila local). Sin probar en un teléfono real ni contra el proyecto gestionado.
 

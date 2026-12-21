@@ -9,7 +9,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { edadSegundos, reintentarGps } from './gps.ts';
-import { apilar } from './pila-hojas.ts';
+import { apilar, reservar } from './pila-hojas.ts';
 import type { EstadoGps } from './gps.ts';
 import { asegurarTaxones, buscarTaxones } from './taxones.ts';
 import type { Taxon } from './taxones.ts';
@@ -315,12 +315,14 @@ export function Hoja({
   sinGuardar?: boolean;
 }) {
   const caja = useRef<HTMLDivElement>(null);
+  // Su sitio en la pila, en el orden en que se pintan (pila-hojas.ts).
+  const [orden] = useState(reservar);
   const estado = useRef({ cerrar, sinGuardar });
   estado.current = { cerrar, sinGuardar };
   useEffect(() => {
     const antes = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const el = caja.current;
-    const apilada = apilar();
+    const apilada = apilar(orden);
     if (el && !el.contains(document.activeElement)) el.focus();
     const tecla = (e: KeyboardEvent) => {
       // Con dos hojas abiertas, solo la de arriba (hallazgo 8 de Codex).

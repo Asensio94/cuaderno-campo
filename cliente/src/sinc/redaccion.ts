@@ -67,9 +67,25 @@ const MALLA: Record<Exclude<Sensibilidad, 'publico'>, { grados: number; metros: 
 /** El centro de la celda de la malla. Redondear al centro y no a la esquina evita que la celda
  * delate hacia qué lado estaba el punto. */
 export function generalizar(valor: number, grados: number): number {
-  const celda = Math.floor(valor / grados);
+  // En decimal exacto, como el servidor (`centro_de_celda`, en `numeric`): en coma flotante,
+  // -4,98 / 0,01 da -498,00000000000006 y la celda salía otra (revisión de Fable, I1). El valor se
+  // toma por su escritura decimal, que es lo que viaja en el JSON.
+  const escala = grados >= 1 ? 1n : grados >= 0.1 ? 10n : 100n;
   const decimales = grados >= 1 ? 1 : grados >= 0.1 ? 2 : 3;
-  return Number(((celda + 0.5) * grados).toFixed(decimales));
+  const UNO = 10n ** 12n;
+  const texto = Math.abs(valor).toFixed(12);
+  const [ent, frac] = texto.split('.');
+  const absoluto = BigInt(ent) * UNO + BigInt(frac);
+  const escalado = valor < 0 ? -absoluto : absoluto; // valor × 10¹²
+  const paso = UNO / escala;
+  let celda = escalado / paso; // trunca hacia cero
+  if (escalado < 0n && celda * paso !== escalado) celda -= 1n; // suelo
+  // Centro: (celda + ½) / escala = (2·celda + 1) · 5 / (escala · 10)
+  const numerador = (2n * celda + 1n) * 5n;
+  const negativo = numerador < 0n;
+  const digitos = (negativo ? -numerador : numerador).toString().padStart(decimales + 1, '0');
+  const cadena = `${negativo ? '-' : ''}${digitos.slice(0, -decimales)}.${digitos.slice(-decimales)}`;
+  return Number(cadena);
 }
 
 function esSensibilidad(v: unknown): v is Sensibilidad {
@@ -189,20 +205,33 @@ export function esRedaccionDe(r: Suceso, o: Suceso): boolean {
 
 /** El conciliador del almacén del cliente (nucleo/registro-ts/almacen.ts, `Conciliador`).
  *
- * Lo guardado redactado cede ante su original **solo si es el suyo**: la huella del que llega
- * tiene que ser la que el servidor declaró al bajarlo (`originalDeclarado`). Que redactarlo dé lo
- * mismo prueba compatibilidad, no identidad: 43,2345 y 43,2346 caen en la misma celda (dictamen
- * de Codex, hallazgo 1). Compatible pero sin acreditar: se aparta, no se impone ni se pierde.
- * El original guardado se queda ante su redacción. */
+ * `originalDeclarado` es la huella que el servidor dio para el original de lo guardado cuando
+ * bajó redactado. Es la única prueba de identidad: que redactar un candidato dé lo mismo prueba
+ * compatibilidad, no que sea el original (dictamen de Codex, hallazgo 1).
+ *
+ * - Guardado redactado, llega un candidato a original:
+ *   - con la huella declarada y el mismo sobre: `sustituir`, aunque el código de redacción de hoy
+ *     ya no lo reproduzca (revisión de Fable, M2);
+ *   - compatible pero sin acreditar: `apartar`.
+ * - Guardado un «original», llega su redacción:
+ *   - si la nube declara otra huella para el original, lo guardado no se puede acreditar: la
+ *     redacción acreditada pasa a vigente y lo guardado se aparta (`desplazar`; Fable, A2);
+ *   - si declara la misma, o nada: `quedarse`.
+ */
 export function conciliarRedaccion(
   guardado: Suceso,
   llega: Suceso,
   contexto: { readonly originalDeclarado: string | undefined } = { originalDeclarado: undefined },
-): 'quedarse' | 'sustituir' | 'apartar' | 'conflicto' {
-  if (esRedaccionDe(guardado, llega)) {
-    return contexto.originalDeclarado === llega.carga_sha256 ? 'sustituir' : 'apartar';
+): 'quedarse' | 'sustituir' | 'apartar' | 'desplazar' | 'conflicto' {
+  const declarado = contexto.originalDeclarado;
+  const mismoSobre = COLUMNAS_FIJAS.every((c) => guardado[c] === llega[c]) && guardado.suceso_id === llega.suceso_id;
+  if (declarado !== undefined && mismoSobre && llega.carga_sha256 === declarado && guardado.carga_sha256 !== declarado) {
+    return 'sustituir';
   }
-  if (esRedaccionDe(llega, guardado)) return 'quedarse';
+  if (esRedaccionDe(guardado, llega)) return 'apartar';
+  if (esRedaccionDe(llega, guardado)) {
+    return declarado !== undefined && declarado !== guardado.carga_sha256 ? 'desplazar' : 'quedarse';
+  }
   return 'conflicto';
 }
 

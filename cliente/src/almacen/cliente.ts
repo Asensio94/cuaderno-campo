@@ -33,6 +33,8 @@ export interface AlmacenRemoto {
   reconstruir(): Promise<void>;
   proyeccion(): Promise<Proyeccion>;
   todos(): Promise<Suceso[]>;
+  apartados(): Promise<{ suceso_id: string; carga: string; carga_sha256: string; motivo: string }[]>;
+  guardarApartados(lista: readonly { suceso_id: string; carga: string; carga_sha256: string; motivo: string }[]): Promise<number>;
   filas(tabla: string): Promise<Fila[]>;
   fila(tabla: string, clave: string): Promise<Fila | null>;
   cursor(dispositivoId: string): Promise<number>;
@@ -92,6 +94,8 @@ export function conectar(nombre: string): AlmacenRemoto {
     reconstruir: () => llamar('reconstruir'),
     proyeccion: () => llamar('proyeccion'),
     todos: () => llamar('todos'),
+    apartados: () => llamar('apartados'),
+    guardarApartados: (lista) => llamar('guardarApartados', lista),
     filas: (tabla) => llamar('filas', tabla),
     fila: (tabla, clave) => llamar('fila', tabla, clave),
     cursor: (dispositivoId) => llamar('cursor', dispositivoId),

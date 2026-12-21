@@ -373,3 +373,142 @@ test('hallazgo 7: la misma base, leída por el cliente y por Python, da los mism
     rmSync(carpeta, { recursive: true, force: true });
   }
 });
+
+// --- Revisión independiente (Fable) del 21-12-2026 ---------------------------------------------
+
+test('Fable A2: copia falsa antes de vincular; la nube la desplaza, el original verdadero entra después y deshacer no vuelve a lo falso', async () => {
+  const movil = await telefono(3);
+  const total = (await movil.todos()).length;
+  // La nube y la copia falsa, de antes de las tres últimas notas.
+  const nube = await comoEnLaNube(movil, total - 3);
+  const ordenador = await conConciliador();
+  // 1. Una copia «compatible» pero falsa, restaurada antes de vincular.
+  const primeros = new Set(nube.map((s) => s.suceso_id));
+  await ordenador.anadir(await o2Falso((await copiaDe(movil)).sucesos.filter((s) => primeros.has(s.suceso_id))), { verificar: true });
+  assert.equal(await latitudDeO2(ordenador), 43.2346);
+  // 2. Vincular: la nube declara otra huella para el original de o2. Lo falso deja de ser vigente.
+  const informe = await bajar(ordenador, nube);
+  assert.equal(informe.sustituidos, 1);
+  assert.equal(informe.apartados, 1);
+  const redactada = JSON.parse(nube.find((s) => s.sujeto_id === 'o2' && s.tipo === 'ocurrencia.registrada')!.carga)['dwc:decimalLatitude'];
+  assert.equal(await latitudDeO2(ordenador), redactada);
+  assert.equal((await ordenador.apartados())[0].motivo, 'original no acreditado: la nube declara otra huella');
+  // 3. La copia verdadera entra, con lo que el teléfono apuntó después.
+  const r = await ingerirRescatando((await copiaDe(movil)).sucesos, (s, o) => ordenador.anadir(s, o));
+  assert.equal(await latitudDeO2(ordenador), 43.2345);
+  assert.equal(r.descartes.length, 0);
+  assert.equal(r.nuevos, 3, 'las tres notas de después');
+  assert.deepEqual(await ordenador.todos(), await movil.todos());
+  // 4. Deshacer la restauración vuelve a lo acreditado, nunca a lo falso.
+  await ordenador.deshacerSustituciones();
+  assert.equal(await latitudDeO2(ordenador), redactada);
+});
+
+test('Fable F2: un lote sin procedencia con las dos versiones deja la misma base en los dos órdenes y aparta el original, no la redactada', async () => {
+  const movil = await telefono();
+  const nube = await comoEnLaNube(movil);
+  const copia = (await copiaDe(movil)).sucesos;
+  const crudas = async (a: Almacen) => (await a.bd.todas('SELECT carga_sha256 FROM suceso ORDER BY hlc, suceso_id')).map((f) => f.carga_sha256);
+  for (const lote of [[...copia, ...nube], [...nube, ...copia]]) {
+    const a = await conConciliador();
+    const informe = await a.anadir(lote, { verificar: true });
+    assert.equal(informe.apartados, 3);
+    assert.deepEqual(await crudas(a), nube.map((s) => s.carga_sha256), 'a la base va lo redactado');
+    const apartadas = new Set((await a.apartados()).map((x) => x.carga_sha256));
+    const originales = copia.filter((s, i) => s.carga_sha256 !== nube[i].carga_sha256).map((s) => s.carga_sha256);
+    assert.deepEqual(new Set(originales), apartadas, 'lo apartado son los originales sin acreditar');
+  }
+});
+
+test('Fable I2: un conflicto con lo ya guardado no corta la cadena: entra lo que sigue y se dice', async () => {
+  const movil = await telefono(3);
+  const buenos = (await copiaDe(movil)).sucesos;
+  const destino = await conConciliador();
+  await destino.anadir(buenos.slice(0, 6), { verificar: true });
+  const k = 4; // el apunte 5, o2
+  const carga = canonico({ ...JSON.parse(buenos[k].carga), 'dwc:decimalLatitude': 40.1 });
+  const otra = { ...buenos[k], carga, carga_sha256: await sha256Hex(carga) };
+  const r = await ingerirRescatando(buenos.map((s, i) => (i === k ? otra : s)), (s, o) => destino.anadir(s, o));
+  assert.equal(r.nuevos, 4, 'los apuntes 7 a 10');
+  assert.deepEqual(r.descartes, []);
+  assert.ok(r.divergencias.some((d) => d.seq === 5));
+  assert.equal(await destino.cursor(TELEFONO), 10);
+});
+
+test('Fable I2: un error al plegar deja entrar lo anterior y dice desde dónde no', async () => {
+  const movil = await telefono(3);
+  const buenos = (await copiaDe(movil)).sucesos;
+  const raro = { ...buenos[7], tipo: 'cosa.rara' };
+  const destino = await conConciliador();
+  const r = await ingerirRescatando(buenos.map((s, i) => (i === 7 ? raro : s)), (s, o) => destino.anadir(s, o));
+  assert.equal(r.nuevos, 7);
+  assert.equal(r.descartes.length, 1);
+  assert.equal(r.descartes[0].desdeSeq, 8);
+});
+
+test('Fable I4: una corrección hecha después de ver un apunte con el reloj adelantado gana', async () => {
+  const a = await conConciliador();
+  const e = await a.escritor(CUADERNO, 'adelantado-aaaa');
+  const cincoAnos = Date.now() + 5 * 365 * 24 * 3600 * 1000;
+  const n1 = await e.escribir('nota.escrita', 'n1', { 'cdc:cuerpoMarkdown': 'escrita con el reloj mal' }, { ahoraMs: cincoAnos });
+  await a.anadir([n1], { verificar: false });
+  const b = await conConciliador();
+  await b.anadir([n1], { verificar: true });
+  const eb = await b.escritor(CUADERNO, 'bien-bbbb');
+  await b.anadir([await eb.escribir('nota.revisada', 'n1', { 'cdc:cuerpoMarkdown': 'corregida después' })], { verificar: false });
+  const nota = (await b.filas('proy_nota')).find((f) => Object.values(f).includes('n1'))!;
+  assert.equal(nota['cdc:cuerpoMarkdown'], 'corregida después');
+});
+
+test('Fable M2: con la huella declarada, el original entra aunque la redacción guardada ya no la reproduzca el código de hoy', async () => {
+  const movil = await telefono();
+  const nube = await comoEnLaNube(movil);
+  const i = nube.findIndex((s) => s.sujeto_id === 'o2' && s.tipo === 'ocurrencia.registrada');
+  // Una redacción hecha por una versión anterior del código: otra incertidumbre.
+  const carga = canonico({ ...JSON.parse(nube[i].carga), 'dwc:coordinateUncertaintyInMeters': 12345 });
+  const vieja = [...nube];
+  vieja[i] = { ...nube[i], carga, carga_sha256: await sha256Hex(carga) };
+  const ordenador = await conConciliador();
+  await ordenador.anadir(vieja, { verificar: true, procedencia: PROCEDENCIA.get(nube) });
+  const r = await ordenador.anadir((await copiaDe(movil)).sucesos, { verificar: true });
+  assert.equal(r.sustituidos, 3);
+  assert.equal(await latitudDeO2(ordenador), 43.2345);
+});
+
+test('Fable M4: una base con superposición se lee igual con o sin conciliador', async () => {
+  const movil = await telefono();
+  const nube = await comoEnLaNube(movil);
+  const ordenador = await conConciliador();
+  await bajar(ordenador, nube);
+  await ordenador.anadir((await copiaDe(movil)).sucesos, { verificar: true });
+  const sinConciliador = await Almacen.abrir(ordenador.bd);
+  assert.deepEqual(await sinConciliador.todos(), await ordenador.todos());
+});
+
+test('Fable M5: lo apartado viaja en la copia y sigue apartado al restaurar', async () => {
+  const movil = await telefono();
+  const nube = await comoEnLaNube(movil);
+  const ordenador = await conConciliador();
+  await bajar(ordenador, nube);
+  await ordenador.anadir(await o2Falso((await copiaDe(movil)).sucesos), { verificar: true });
+  const apartados = await ordenador.apartados();
+  assert.equal(apartados.length, 1);
+  const copia = await leerCopia((await empaquetarCopia({ sucesos: await ordenador.todos(), cuadernoId: null, dispositivoId: null, medio: async () => null, apartados })).blob);
+  assert.equal(copia.apartados.length, 1);
+  const otro = await conConciliador();
+  await otro.anadir(copia.sucesos, { verificar: true });
+  assert.equal(await otro.guardarApartados(copia.apartados), 1);
+  assert.deepEqual((await otro.apartados()).map((a) => a.carga_sha256), apartados.map((a) => a.carga_sha256));
+});
+
+test('Fable I1: la celda se calcula en decimal exacto, como el servidor', async () => {
+  const { generalizar } = await import('./redaccion.ts');
+  assert.equal(generalizar(-4.98, 0.01), -4.975);
+  assert.equal(generalizar(43.3, 0.1), 43.35);
+  assert.equal(generalizar(43.235, 0.01), 43.235);
+  assert.equal(generalizar(-3.5, 1), -3.5);
+  assert.equal(generalizar(0.0049, 0.01), 0.005);
+  assert.equal(generalizar(-0.0001, 0.01), -0.005);
+  assert.equal(generalizar(43.201234, 0.01), 43.205);
+  assert.equal(generalizar(-3.831234, 0.1), -3.85);
+});

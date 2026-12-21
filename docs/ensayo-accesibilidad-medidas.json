@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-21T10:50:59.161Z",
+  "timestamp": "2026-12-21T12:34:56.157Z",
   "url": "http://127.0.0.1:5181/cuaderno-campo/",
   "screens": [
     {
@@ -384,7 +384,7 @@
           }
         ],
         "hojaInfo": null,
-        "visibleTextSample": "El navegador no garantiza el cuaderno: puede borrarlo si el teléfono se queda sin espacio. Instálalo en la pantalla de inicio.\n\nCUADERNO DE CAMPO\n\nCuaderno Pas Auditoría\n\nNaturalista Prueba · naturalista-prueba-9c1cf0\n\nNueva salida\nEmpezar salida\nSERIES\n¿Qué he visto aquí, y cuándo?\nUn taxón, un radio y una ventana de tiempo\nMAPA\n¿Dónde he estado?\nSin cobertura, con el mapa metido en el aparato\nMODELOS Y FICHAS\nOír los audios y mirar las fotos aquí\nBirdNET+ V3.0, PlantCLEF y FungiTastic en el aparato, sin cobertura; y la ficha de cada especie\nCUENTA Y SINCRONIZACIÓN\nVerlo también en el ordenad"
+        "visibleTextSample": "El navegador no garantiza el cuaderno: puede borrarlo si el teléfono se queda sin espacio. Instálalo en la pantalla de inicio.\n\nCUADERNO DE CAMPO\n\nCuaderno Pas Auditoría\n\nNaturalista Prueba · naturalista-prueba-406242\n\nNueva salida\nEmpezar salida\nSERIES\n¿Qué he visto aquí, y cuándo?\nUn taxón, un radio y una ventana de tiempo\nMAPA\n¿Dónde he estado?\nSin cobertura, con el mapa metido en el aparato\nMODELOS Y FICHAS\nOír los audios y mirar las fotos aquí\nBirdNET+ V3.0, PlantCLEF y FungiTastic en el aparato, sin cobertura; y la ficha de cada especie\nCUENTA Y SINCRONIZACIÓN\nVerlo también en el ordenad"
       },
       "tabOrder": {
         "steps": 18,
@@ -2126,7 +2126,7 @@
           }
         ],
         "hojaInfo": null,
-        "visibleTextSample": "El navegador no garantiza el cuaderno: puede borrarlo si el teléfono se queda sin espacio. Instálalo en la pantalla de inicio.\nVega de Pas, río Pandillo\nLunes, 21 de diciembre\n±8 m\nhace 13 s\n11:51\nNOTA\n\nCielo cubierto, ligera brisa del norte.\n\n11:51\nPetirrojo cantando en avellano junto al río\n43.15812, -3.78145 · ±8 m\nCerrar salida\nNota\nObservación"
+        "visibleTextSample": "El navegador no garantiza el cuaderno: puede borrarlo si el teléfono se queda sin espacio. Instálalo en la pantalla de inicio.\nVega de Pas, río Pandillo\nLunes, 21 de diciembre\n±8 m\nhace 13 s\n13:35\nNOTA\n\nCielo cubierto, ligera brisa del norte.\n\n13:35\nPetirrojo cantando en avellano junto al río\n43.15812, -3.78145 · ±8 m\nCerrar salida\nNota\nObservación"
       },
       "tabOrder": {
         "steps": 15,
@@ -2157,7 +2157,7 @@
           },
           {
             "selector": "button.entrada-boton",
-            "text": "11:51 Petirrojo cantando en avellano junto al",
+            "text": "13:35 Petirrojo cantando en avellano junto al",
             "insideHoja": true,
             "outlineStyle": "auto",
             "outlineWidth": "1px",
@@ -2223,7 +2223,7 @@
           },
           {
             "selector": "button.entrada-boton",
-            "text": "11:51 Petirrojo cantando en avellano junto al",
+            "text": "13:35 Petirrojo cantando en avellano junto al",
             "insideHoja": true,
             "outlineStyle": "auto",
             "outlineWidth": "1px",

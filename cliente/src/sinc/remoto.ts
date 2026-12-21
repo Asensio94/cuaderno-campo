@@ -12,7 +12,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import * as tus from 'tus-js-client';
 
 import { ErrorRemoto } from './motor.ts';
-import type { ArchivoPreparado, Conflicto, Cursor, ObjetoRemoto, Remoto } from './motor.ts';
+import type { ArchivoPreparado, CandidatoRedaccion, Conflicto, Cursor, ObjetoRemoto, Remoto } from './motor.ts';
 import type { SucesoSubible } from './redaccion.ts';
 
 export const CUBO = 'medios';
@@ -193,25 +193,20 @@ export function remotoSupabase(sb: SupabaseClient, urlProyecto: string, clave: s
       }
     },
 
-    async sinRedactar(cuaderno) {
-      const { data: sesion } = await sb.auth.getSession();
-      const yo = sesion.session?.user.id;
-      if (!yo) return [];
-      const salida: { suceso_id: string; dispositivo_id: string; sujeto_id: string; seq: number }[] = [];
-      for (let desde = 0; ; desde += 1000) {
-        const { data, error } = await sb
-          .from('suceso')
-          .select('suceso_id,dispositivo_id,sujeto_id,seq')
-          .eq('cuaderno_id', cuaderno)
-          .eq('autor', yo)
-          .eq('redactado', false)
-          .in('tipo', ['ocurrencia.registrada', 'ocurrencia.enmendada'])
-          .order('suceso_id')
-          .range(desde, desde + 999);
-        if (error) throw clasificar(error);
-        salida.push(...(data ?? []).map((f) => ({ suceso_id: f.suceso_id as string, dispositivo_id: f.dispositivo_id as string, sujeto_id: f.sujeto_id as string, seq: Number(f.seq) })));
-        if (!data || data.length < 1000) return salida;
+    async paraRedactar(cuaderno, tipos, sujetos) {
+      const salida: CandidatoRedaccion[] = [];
+      // De 500 en 500 sujetos, y cada tanda por clave (para_redactar, migración 20261221000004).
+      const tandas = sujetos === null ? [null] : Array.from({ length: Math.ceil(sujetos.length / 500) }, (_, i) => sujetos.slice(i * 500, i * 500 + 500));
+      for (const tanda of tandas) {
+        let despues: string | null = null;
+        for (;;) {
+          const filas: CandidatoRedaccion[] = await rpc('para_redactar', { p_cuaderno: cuaderno, p_tipos: tipos, p_sujetos: tanda, p_despues: despues, p_limite: 1000 });
+          salida.push(...filas.map((f) => ({ ...f, seq: Number(f.seq) })));
+          if (filas.length < 1000) break;
+          despues = filas[filas.length - 1].suceso_id;
+        }
       }
+      return salida;
     },
 
     async retirarArchivo(cuaderno, hash): Promise<void> {

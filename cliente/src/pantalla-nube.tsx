@@ -296,6 +296,20 @@ function Vinculado({ sinc, hacer, ocupado, nombre }: { sinc: Estado; hacer: Hace
             copias.
           </Aviso>
         )}
+        {r && r.redaccionesFallidas.length > 0 && (
+          <Aviso tono="mal">
+            {r.redaccionesFallidas.length === 1 ? 'Una observación' : `${r.redaccionesFallidas.length} observaciones`} que
+            marcaste como sensibles siguen en la nube con más detalle del que pediste: el servidor no aceptó
+            el cambio ({r.redaccionesFallidas[0].motivo}). Se reintenta en cada sincronización; lo demás sí
+            se ha sincronizado.
+          </Aviso>
+        )}
+        {r && r.relojesAdelantados.length > 0 && (
+          <Aviso tono="flojo">
+            Hay apuntes fechados en el futuro (aparato {r.relojesAdelantados.join(', ')}): ese aparato tiene la
+            hora adelantada. Lo que escribas aquí después irá igualmente detrás, pero conviene corregir su hora.
+          </Aviso>
+        )}
         {r && r.archivosOmitidos.length > 0 && (
           <Aviso tono="flojo">
             {r.archivosOmitidos.length} archivo(s) no han subido: {r.archivosOmitidos[0].motivo}. Siguen en este aparato.

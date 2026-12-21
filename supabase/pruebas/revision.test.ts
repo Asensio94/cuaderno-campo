@@ -97,6 +97,10 @@ test('un apunte que este aparato no entiende atasca solo el registro de su apara
   // Una versión futura de la aplicación, en el aparato de Berta, escribe un tipo que no existe aún.
   const carga = canonico({ 'cdc:algo': 1 });
   const futuro = { suceso_id: id(), cuaderno_id: cuaderno, dispositivo_id: 'berta-futuro', hlc: `${String(Date.now()).padStart(13, '0')}-00000-berta-futuro`, seq: 1, registrado_en: new Date().toISOString(), tipo: 'cosa.del.futuro', tipo_version: 1, sujeto_tipo: 'cosa', sujeto_id: id(), carga, carga_sha256: await sha256Hex(carga), anterior_sha256: null, redactado: false, original_sha256: null };
+  // Sin dar de alta el tipo en el servidor, se rechaza (revisión de Fable, M6)...
+  assert.match((await berta.sb.rpc('subir_sucesos', { p_cuaderno: cuaderno, p_lote: [futuro] })).error?.message ?? '', /tipo de suceso desconocido/);
+  // ...que es como llega una versión nueva: primero su migración, después su cliente.
+  assert.equal((await administrador().from('tipo_suceso').insert({ tipo: 'cosa.del.futuro', tipo_version: 1 })).error, null);
   assert.equal((await berta.sb.rpc('subir_sucesos', { p_cuaderno: cuaderno, p_lote: [futuro] })).error, null);
 
   await movil.escribir('nota.escrita', id(), { 'dwc:eventID': salida, 'cdc:cuerpoMarkdown': 'Sigo apuntando' });

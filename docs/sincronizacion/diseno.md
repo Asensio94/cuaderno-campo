@@ -174,3 +174,36 @@ almacén lo tomaba por corrupción y paraba la restauración entera.
 Pruebas: `cliente/src/sinc/restaurar.test.ts` (sin servidor) y
 `supabase/pruebas/recuperacion.test.ts` (pila local: teléfono perdido, teléfono nuevo, copia,
 subida de lo pendiente, tercer aparato; copia más antigua que la nube).
+
+## Revisión independiente del 21-12-2026 (Fable): qué cambió y qué queda
+
+- **Procedencia en los dos órdenes.** Si se restauró una copia antes de vincular y la nube declara
+  otra huella para el original, lo guardado se **desplaza**: la versión acreditada pasa a vigente
+  por encima (clase `acreditada` en `cdc_original`) y lo guardado va a `cdc_apartado`. Deshacer
+  una restauración posterior vuelve a lo acreditado, nunca a lo falso. Con la huella declarada,
+  un original se acepta aunque el código de redacción de hoy ya no reproduzca la redacción
+  guardada.
+- **Lo apartado viaja en la copia** (`apartados.jsonl`, opcional; un lector anterior lo ignora).
+- **Redacción tardía.** Se piden al servidor los apuntes propios con posición de los sujetos con
+  política no pública, también los ya redactados, para que endurecer la política llegue a la
+  nube (`para_redactar`, por clave). El servidor solo admite generalizar a una malla igual o más
+  gruesa. La celda se calcula en decimal exacto en los dos lados. Un rechazo no corta el ciclo:
+  se dice y se reintenta.
+- **Reloj.** El escritor recibe el reloj más alto que conoce, al abrir y con cada bajada: lo que
+  se escribe después va detrás, también de un aparato con la hora adelantada. Un apunte con más
+  de un día de adelanto se avisa.
+- **Tipos.** El servidor solo guarda tipos de suceso dados de alta (`tipo_suceso`).
+
+### Límites que quedan
+
+- **El sobre del apunte no está en su huella.** `carga_sha256` cubre la carga; el sujeto, la
+  fecha de registro y el tipo no. Una copia manipulada puede cambiarlos sin que se note. La
+  comprobación de la cadena (`anterior_sha256`) no lo resolvería, y rechazaría copias legítimas
+  sacadas de un aparato que bajó apuntes redactados. Resolverlo es un formato nuevo del registro y
+  de las copias: decisión pendiente.
+- **Direcciones firmadas.** El cliente no las usa, pero quien tenga acceso puede pedir una con la
+  duración que quiera, y sigue valiendo tras la revocación. Equivale a haber descargado el
+  fichero: no se puede retirar lo que ya se dio.
+- **`redactado` y `original_sha256` los declara quien sube.** Una editora podría declarar una
+  huella falsa para sus propios apuntes; lo único que consigue es que sus originales verdaderos se
+  aparten en otros aparatos.

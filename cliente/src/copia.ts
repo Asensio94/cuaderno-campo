@@ -50,6 +50,7 @@ export async function exportarCopia(nombreCuaderno: string): Promise<Exportada> 
     cuadernoId: cuadernoId(),
     dispositivoId: dispositivoId(),
     medio: leer,
+    apartados: await almacen.apartados(),
     ahora,
   });
   const nombre = nombreDeFichero(nombreCuaderno, ahora);
@@ -117,6 +118,8 @@ const TIPO_CUADERNO = 'cuaderno.declarado';
 export async function importarCopia(fichero: Blob): Promise<Restaurada> {
   const copia = await leerCopia(fichero);
   const informe = await ingerirRescatando(copia.sucesos, (s, o) => almacen.anadir(s, o));
+  // Lo apartado que viajaba en la copia sigue apartado aquí (revisión de Fable, M5).
+  await almacen.guardarApartados(copia.apartados);
 
   let guardados = 0;
   let ya = 0;

@@ -32,7 +32,7 @@ import {
   proyectar,
 } from './pliegue.ts';
 import type { Fila, Proyeccion } from './pliegue.ts';
-import { canonicoValor, verificarHash } from './suceso.ts';
+import { canonicoValor, verificarHash, sha256Hex } from './suceso.ts';
 import type { Suceso } from './suceso.ts';
 import { claseDe } from './validacion.ts';
 
@@ -60,6 +60,19 @@ const TROZO = 400;
 
 export class ErrorAlmacen extends Error {}
 
+/** Un suceso con el identificador de otro y distinto contenido. `conGuardado`: el otro ya estaba
+ * en el registro (el número de apunte ya está ocupado y la cadena sigue intacta); si no, los dos
+ * venían en el mismo lote. El rescate trata distinto un caso y otro (cliente/src/rescate.ts). */
+export class ErrorConflicto extends ErrorAlmacen {
+  readonly sucesoId: string;
+  readonly conGuardado: boolean;
+  constructor(mensaje: string, sucesoId: string, conGuardado: boolean) {
+    super(mensaje);
+    this.sucesoId = sucesoId;
+    this.conGuardado = conGuardado;
+  }
+}
+
 export interface Informe {
   readonly nuevos: number;
   readonly repetidos: number;
@@ -78,6 +91,9 @@ export interface Informe {
  * `apartar`: parece legítimo pero no se puede acreditar (por ejemplo, un «original» de un apunte
  * redactado cuya huella no es la que declaró quien lo redactó). No entra ni sustituye nada: se
  * guarda en `cdc_apartado` con su motivo, para que una persona decida. Nada se pierde.
+ * `desplazar`: lo guardado es un «original» que no se puede acreditar (la nube declara otra
+ * huella) y llega una versión acreditada: la que llega pasa a vigente por encima y lo guardado se
+ * aparta. La tabla base no cambia (revisión de Fable, A2).
  * `sustituir`: el que llega es la versión completa de lo guardado. El registro no cambia —es
  * añadido y lo guardan dos disparadores—: la versión completa se guarda al lado, en
  * `cdc_original`, y las lecturas la toman de la vista `suceso_vigente`.
@@ -87,7 +103,7 @@ export interface Informe {
  * identificador: eso es de quien sincroniza (la redacción de posiciones de cliente/src/sinc/).
  * Sin conciliador, todo es `conflicto`, no se crea nada y el almacén es el gemelo exacto del de
  * Python. */
-export type Decision = 'quedarse' | 'sustituir' | 'apartar' | 'conflicto';
+export type Decision = 'quedarse' | 'sustituir' | 'apartar' | 'desplazar' | 'conflicto';
 /** `originalDeclarado`: si `guardado` bajó redactado de la nube, la huella de su original tal
  * como la declaró el servidor (`anadir`, opción `procedencia`). */
 export type Conciliador = (
@@ -107,6 +123,9 @@ CREATE TABLE IF NOT EXISTS "cdc_original" (
   sustituye_sha256 TEXT NOT NULL,
   guardado_en      TEXT NOT NULL,
   retirado_en      TEXT,
+  -- 'original': un original acreditado encima de lo redactado (se puede deshacer).
+  -- 'acreditada': la versión acreditada encima de un original falso en la base (no se deshace).
+  clase            TEXT NOT NULL DEFAULT 'original',
   PRIMARY KEY (suceso_id, carga_sha256)
 );
 CREATE UNIQUE INDEX IF NOT EXISTS "cdc_original_vigente" ON "cdc_original" (suceso_id) WHERE retirado_en IS NULL;
@@ -152,8 +171,16 @@ export class Almacen {
     await almacen.crearSiHaceFalta();
     if (opciones.conciliador) {
       await bd.ejecutar(SUPERPOSICION);
-      almacen.fuente = 'suceso_vigente';
+      // Bases de laboratorio anteriores a la columna `clase`.
+      const columnas = await bd.todas('PRAGMA table_info("cdc_original")');
+      if (!columnas.some((c) => c.name === 'clase')) {
+        await bd.ejecutar(`ALTER TABLE "cdc_original" ADD COLUMN clase TEXT NOT NULL DEFAULT 'original'`);
+      }
     }
+    // La fuente sale de lo que hay en la base, no de quién la abre: una base con superposición se
+    // lee igual con o sin conciliador, y igual que desde Python (revisión de Fable, M4).
+    const vista = await bd.una("SELECT 1 AS x FROM sqlite_master WHERE type = 'view' AND name = 'suceso_vigente'");
+    if (vista) almacen.fuente = 'suceso_vigente';
     return almacen;
   }
 
@@ -215,13 +242,22 @@ export class Almacen {
       `SELECT hlc, seq, carga_sha256 FROM ${this.fuente} WHERE dispositivo_id = ? ORDER BY seq DESC LIMIT 1`,
       [dispositivoId],
     );
-    if (!ultimo) return new Escritor(cuadernoId, dispositivoId);
-    const marca = analizar(String(ultimo.hlc));
-    return new Escritor(cuadernoId, dispositivoId, {
-      seq: Number(ultimo.seq),
-      reloj: new Reloj(dispositivoId, marca.fisicoMs, marca.contador),
-      anteriorSha256: ultimo.carga_sha256 === null ? null : String(ultimo.carga_sha256),
-    });
+    const escritor = ultimo
+      ? (() => {
+          const marca = analizar(String(ultimo.hlc));
+          return new Escritor(cuadernoId, dispositivoId, {
+            seq: Number(ultimo.seq),
+            reloj: new Reloj(dispositivoId, marca.fisicoMs, marca.contador),
+            anteriorSha256: ultimo.carga_sha256 === null ? null : String(ultimo.carga_sha256),
+          });
+        })()
+      : new Escritor(cuadernoId, dispositivoId);
+    // Lo que se escriba aquí va después de todo lo que este aparato ya conoce, también de lo de
+    // un aparato con el reloj adelantado: si no, una corrección hecha aquí perdería ante él
+    // (revisión de Fable, I4). Es la regla de recepción del reloj híbrido.
+    const maximo = await this.bd.una(`SELECT MAX(hlc) AS m FROM ${this.fuente}`);
+    if (maximo?.m) escritor.reloj.recibir(String(maximo.m), Date.now());
+    return escritor;
   }
 
   /** Ingesta: verifica, inserta lo nuevo y pone la proyección al día.
@@ -251,12 +287,13 @@ export class Almacen {
           procedencia.map(([id, sha]) => [id, sha, ahora()]),
         );
       }
-      const { nuevos, sustituciones, apartados } = await this.insertar(lote);
+      const { nuevos, sustituciones, apartados, desplazados } = await this.insertar(lote);
       if (apartados.length) await this.apartar(apartados);
-      const repetidos = lote.length - nuevos.length - sustituciones.length - apartados.length;
+      // Lo desplazado cuenta como sustituido, no como apartado: lo que se aparta es lo guardado.
+      const repetidos = lote.length - nuevos.length - sustituciones.length - (apartados.length - desplazados.size);
       const extra = apartados.length ? { apartados: apartados.length } : {};
       if (sustituciones.length) {
-        await this.sustituir(sustituciones);
+        await this.sustituir(sustituciones, desplazados);
         // Cambió la carga de sucesos ya plegados: el incremental no sirve.
         await this.reconstruirAqui();
         return { nuevos: nuevos.length, repetidos, reconstruida: true, sustituidos: sustituciones.length, ...extra };
@@ -269,19 +306,20 @@ export class Almacen {
     });
   }
 
-  private async sustituir(pares: readonly (readonly [Suceso, Suceso])[]): Promise<void> {
+  private async sustituir(pares: readonly (readonly [Suceso, Suceso])[], desplazados: ReadonlySet<string> = new Set()): Promise<void> {
     const cuando = ahora();
     for (const [guardado, llega] of pares) {
+      const clase = desplazados.has(llega.suceso_id) ? 'acreditada' : 'original';
       // Lo vigente pasa a retirado y entra la versión nueva; si ya estuvo y se retiró, vuelve.
       await this.bd.correr(
         'UPDATE "cdc_original" SET retirado_en = ? WHERE suceso_id = ? AND retirado_en IS NULL',
         [cuando, guardado.suceso_id],
       );
       await this.bd.correr(
-        'INSERT INTO "cdc_original" (suceso_id, carga, carga_sha256, sustituye_sha256, guardado_en, retirado_en)' +
-          ' VALUES (?, ?, ?, ?, ?, NULL)' +
-          ' ON CONFLICT (suceso_id, carga_sha256) DO UPDATE SET retirado_en = NULL',
-        [llega.suceso_id, llega.carga, llega.carga_sha256, guardado.carga_sha256, cuando],
+        'INSERT INTO "cdc_original" (suceso_id, carga, carga_sha256, sustituye_sha256, guardado_en, retirado_en, clase)' +
+          ' VALUES (?, ?, ?, ?, ?, NULL, ?)' +
+          ' ON CONFLICT (suceso_id, carga_sha256) DO UPDATE SET retirado_en = NULL, clase = excluded.clase',
+        [llega.suceso_id, llega.carga, llega.carga_sha256, guardado.carga_sha256, cuando, clase],
       );
     }
   }
@@ -294,11 +332,26 @@ export class Almacen {
   }
 
   /** Lo apartado para revisar (ver `Decision`). */
-  async apartados(): Promise<{ suceso_id: string; carga_sha256: string; motivo: string }[]> {
+  async apartados(): Promise<{ suceso_id: string; carga: string; carga_sha256: string; motivo: string }[]> {
     if (this.fuente === 'suceso') return [];
-    return (await this.bd.todas('SELECT suceso_id, carga_sha256, motivo FROM "cdc_apartado" ORDER BY guardado_en, suceso_id')).map(
-      (f) => ({ suceso_id: String(f.suceso_id), carga_sha256: String(f.carga_sha256), motivo: String(f.motivo) }),
+    return (await this.bd.todas('SELECT suceso_id, carga, carga_sha256, motivo FROM "cdc_apartado" ORDER BY guardado_en, suceso_id')).map(
+      (f) => ({ suceso_id: String(f.suceso_id), carga: String(f.carga), carga_sha256: String(f.carga_sha256), motivo: String(f.motivo) }),
     );
+  }
+
+  /** Lo apartado que trae una copia: se guarda igual, sin tocar lo vigente. Solo si su carga
+   * cuadra con su huella. */
+  async guardarApartados(lista: readonly { suceso_id: string; carga: string; carga_sha256: string; motivo: string }[]): Promise<number> {
+    if (this.fuente === 'suceso' || !lista.length) return 0;
+    const validos: (typeof lista)[number][] = [];
+    for (const a of lista) if ((await sha256Hex(a.carga)) === a.carga_sha256) validos.push(a);
+    await this.bd.transaccion(() =>
+      this.bd.correrMuchas(
+        'INSERT OR IGNORE INTO "cdc_apartado" (suceso_id, carga, carga_sha256, motivo, guardado_en) VALUES (?, ?, ?, ?, ?)',
+        validos.map((a) => [a.suceso_id, a.carga, a.carga_sha256, a.motivo, ahora()]),
+      ),
+    );
+    return validos.length;
   }
 
   /** Vuelve a leer el registro tal cual llegó: retira toda superposición vigente y repliega. No
@@ -306,10 +359,20 @@ export class Almacen {
   async deshacerSustituciones(): Promise<number> {
     if (this.fuente === 'suceso') return 0;
     return this.bd.transaccion(async () => {
-      const fila = await this.bd.una('SELECT COUNT(*) AS n FROM "cdc_original" WHERE retirado_en IS NULL');
-      const n = Number(fila?.n ?? 0);
+      // Solo los originales restaurados: lo acreditado encima de un original falso no se deshace,
+      // porque deshacerlo volvería a enseñar lo falso.
+      const ids = (await this.bd.todas(`SELECT suceso_id FROM "cdc_original" WHERE retirado_en IS NULL AND clase = 'original'`)).map((f) => String(f.suceso_id));
+      const n = ids.length;
       if (!n) return 0;
-      await this.bd.correr('UPDATE "cdc_original" SET retirado_en = ? WHERE retirado_en IS NULL', [ahora()]);
+      await this.bd.correr(`UPDATE "cdc_original" SET retirado_en = ? WHERE retirado_en IS NULL AND clase = 'original'`, [ahora()]);
+      // Si debajo había una versión acreditada tapando un original falso, vuelve ella, no lo falso.
+      for (const id of ids) {
+        await this.bd.correr(
+          `UPDATE "cdc_original" SET retirado_en = NULL WHERE rowid = (SELECT rowid FROM "cdc_original"` +
+            ` WHERE suceso_id = ? AND clase = 'acreditada' ORDER BY guardado_en DESC LIMIT 1)`,
+          [id],
+        );
+      }
       await this.reconstruirAqui();
       return n;
     });
@@ -322,6 +385,7 @@ export class Almacen {
     nuevos: Suceso[];
     sustituciones: (readonly [Suceso, Suceso])[];
     apartados: (readonly [Suceso, string])[];
+    desplazados: ReadonlySet<string>;
   }> {
     const existentes = new Map<string, Suceso>();
     const declarados = new Map<string, string>();
@@ -348,12 +412,16 @@ export class Almacen {
     const vistos = new Map<string, Suceso>();
     const sustituciones = new Map<string, readonly [Suceso, Suceso]>();
     const apartados: (readonly [Suceso, string])[] = [];
-    const distinto = (s: Suceso): never => {
-      throw new ErrorAlmacen(
+    const desplazados = new Set<string>();
+    const distinto = (s: Suceso, conGuardado: boolean): never => {
+      throw new ErrorConflicto(
         `${s.suceso_id}: ya está en el registro con contenido distinto. ` +
           'El registro es añadido: esto es corrupción o falsificación, no un reintento.',
+        s.suceso_id,
+        conGuardado,
       );
     };
+    const motivoDesplazado = 'original no acreditado: la nube declara otra huella';
     const motivoApartado = 'original sin procedencia acreditada';
     for (const s of lote) {
       const sustituido = sustituciones.get(s.suceso_id);
@@ -364,9 +432,14 @@ export class Almacen {
         // base (lo redactado): así solo puede ganar el que acredite la procedencia.
         const base = sustituido ? sustituido[0] : guardado;
         const decision = conciliar(base, s);
-        if (decision === 'conflicto') distinto(s);
+        if (decision === 'conflicto') distinto(s, true);
         if (decision === 'apartar') apartados.push([s, motivoApartado]);
         if (decision === 'sustituir') sustituciones.set(s.suceso_id, [base, s]);
+        if (decision === 'desplazar') {
+          desplazados.add(s.suceso_id);
+          sustituciones.set(s.suceso_id, [base, s]);
+          apartados.push([guardado, motivoDesplazado]);
+        }
         continue;
       }
       const visto = vistos.get(s.suceso_id);
@@ -375,21 +448,25 @@ export class Almacen {
         // Dos versiones en el mismo lote. Para que el historial no dependa de cómo vinieron
         // agrupadas (hallazgo 2), se hace lo mismo que en dos llamadas «nube y luego copia»: a la
         // tabla base va la redactada y el original, si se acredita, a la superposición.
+        // Se mira en los dos sentidos cuál es la redacción de cuál; el original, acreditado o no,
+        // nunca va a la base (revisión de Fable, F2).
         const ida = conciliar(visto, s);
-        const vuelta = ida === 'sustituir' ? ida : conciliar(s, visto);
-        if (ida === 'sustituir') {
-          sustituciones.set(s.suceso_id, [visto, s]);
-        } else if (vuelta === 'sustituir') {
-          // `s` es la redactada y `visto` su original: la base es `s`.
+        if (ida === 'sustituir' || ida === 'apartar') {
+          // `visto` es la redacción: se queda en la base.
+          if (ida === 'sustituir') sustituciones.set(s.suceso_id, [visto, s]);
+          else apartados.push([s, motivoApartado]);
+          continue;
+        }
+        const vuelta = conciliar(s, visto);
+        if (vuelta === 'sustituir' || vuelta === 'apartar') {
+          // `s` es la redacción y `visto` su original: la base es `s`.
           vistos.set(s.suceso_id, s);
           nuevos[nuevos.indexOf(visto)] = s;
-          sustituciones.set(s.suceso_id, [s, visto]);
-        } else if (ida === 'apartar' || vuelta === 'apartar') {
-          apartados.push([s, motivoApartado]);
-        } else if (ida !== 'quedarse') {
-          distinto(s);
+          if (vuelta === 'sustituir') sustituciones.set(s.suceso_id, [s, visto]);
+          else apartados.push([visto, motivoApartado]);
+          continue;
         }
-        continue;
+        distinto(s, false);
       }
       vistos.set(s.suceso_id, s);
       nuevos.push(s);
@@ -403,7 +480,7 @@ export class Almacen {
     );
     // Un par que se deshace a sí mismo (A→B y luego B→A en el mismo lote) no es sustitución.
     const reales = [...sustituciones.values()].filter(([antes, despues]) => !mismoSuceso(antes, despues));
-    return { nuevos, sustituciones: reales, apartados };
+    return { nuevos, sustituciones: reales, apartados, desplazados };
   }
 
   /** `seq` contiguo por dispositivo. Un hueco significa que falta un suceso, y sin él la

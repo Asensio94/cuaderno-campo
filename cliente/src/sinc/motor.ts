@@ -65,7 +65,8 @@ export interface Remoto {
   subir(cuaderno: string, lote: readonly SucesoSubible[]): Promise<{ nuevos: number; repetidos: number }>;
   redactarSubido(cuaderno: string, s: SucesoSubible): Promise<void>;
   /** Los sucesos de ocurrencia que esta cuenta subió y siguen en el servidor sin redactar. */
-  sinRedactar(cuaderno: string): Promise<{ suceso_id: string; dispositivo_id: string; sujeto_id: string; seq: number }[]>;
+  /** Los apuntes propios con posición, redactados o no, de esos sujetos (o de todos si `null`). */
+  paraRedactar(cuaderno: string, tipos: readonly string[], sujetos: readonly string[] | null): Promise<CandidatoRedaccion[]>;
   objetos(cuaderno: string): Promise<ObjetoRemoto[]>;
   /** Sube el archivo y devuelve lo que ha quedado en el cubo: lo mismo, o —si ya había uno de
    * una subida anterior que no llegó a anotarse— el que había. */
@@ -99,6 +100,33 @@ export interface Conflicto {
   readonly suceso_b: string;
 }
 
+export interface CandidatoRedaccion {
+  readonly suceso_id: string;
+  readonly dispositivo_id: string;
+  readonly sujeto_id: string;
+  readonly seq: number;
+  readonly carga: string;
+  readonly carga_sha256: string;
+  readonly redactado: boolean;
+}
+
+/** Los tipos que pueden llevar posición: los de ocurrencias y sitios del registro. */
+const TIPOS_CON_POSICION = Object.entries(TIPOS_POR_CLAVE)
+  .filter(([, t]) => t.clase === 'Occurrence' || t.clase === 'Sitio')
+  .map(([clave]) => clave.split('@')[0]);
+
+const incertidumbreDe = (carga: string): number => {
+  try {
+    const v = (JSON.parse(carga) as Record<string, unknown>)['dwc:coordinateUncertaintyInMeters'];
+    return typeof v === 'number' ? v : 0;
+  } catch {
+    return 0;
+  }
+};
+
+/** Un día: más allá, el reloj de quien escribió está adelantado. */
+const MARGEN_RELOJ_MS = 24 * 3600 * 1000;
+
 export interface Resultado {
   readonly bajados: number;
   readonly subidos: number;
@@ -111,6 +139,11 @@ export interface Resultado {
   /** Aparatos cuyo registro no se ha podido incorporar (un apunte que este aparato no entiende,
    * por ejemplo de una versión más nueva). Los demás siguen su curso. */
   readonly atascados: { dispositivo: string; motivo: string }[];
+  /** Redacciones tardías que el servidor no aceptó. No cortan el ciclo (revisión de Fable, I1):
+   * se dicen, y se reintentan en el siguiente. */
+  readonly redaccionesFallidas: { suceso_id: string; motivo: string }[];
+  /** Aparatos con apuntes fechados más de un día en el futuro (revisión de Fable, I4). */
+  readonly relojesAdelantados: string[];
   readonly conflictos: Conflicto[];
   readonly reconstruida: boolean;
   /** Si el ciclo se cortó: por qué. Lo ya hecho, hecho está. */
@@ -207,6 +240,8 @@ export async function sincronizar(local: Local, remoto: Remoto, o: Opciones): Pr
     archivosOmitidos: [] as { hash: string; motivo: string }[],
     archivosRetirados: 0,
     atascados: [] as { dispositivo: string; motivo: string }[],
+    redaccionesFallidas: [] as { suceso_id: string; motivo: string }[],
+    relojesAdelantados: [] as string[],
     conflictos: [] as Conflicto[],
     reconstruida: false,
     corte: undefined as Resultado['corte'],
@@ -234,6 +269,9 @@ export async function sincronizar(local: Local, remoto: Remoto, o: Opciones): Pr
         decir(`bajando el registro de ${c.dispositivo_id}`);
         const llegan = await remoto.bajar(o.cuaderno, c.dispositivo_id, tengo, lote);
         if (llegan.length === 0) break;
+        if (llegan.some((s) => Number(s.hlc.slice(0, 13)) > Date.now() + MARGEN_RELOJ_MS) && !r.relojesAdelantados.includes(c.dispositivo_id)) {
+          r.relojesAdelantados.push(c.dispositivo_id);
+        }
         // Lo que llega se verifica contra su propio hash, redactado o no: el servidor guarda
         // sucesos coherentes consigo mismos (redaccion.ts).
         let conflictos: Conflicto[];
@@ -317,19 +355,29 @@ export async function sincronizar(local: Local, remoto: Remoto, o: Opciones): Pr
       for (const f of await local.filas(TABLA_OCURRENCIA)) {
         politicas.set(String(f['dwc:occurrenceID']), (f['cdc:politicaSensibilidad'] as Sensibilidad) ?? 'publico');
       }
-      const haySensibles = o.alcance.posiciones === 'ninguna' || [...politicas.values()].some((p) => p !== 'publico');
-      if (haySensibles) {
-        const candidatos = (await remoto.sinRedactar(o.cuaderno)).filter(
-          (x) => o.alcance.posiciones === 'ninguna' || (politicas.get(x.sujeto_id) ?? 'publico') !== 'publico',
-        );
+      const todos = o.alcance.posiciones === 'ninguna';
+      const sensibles = [...politicas].filter(([, p]) => p !== 'publico').map(([id]) => id);
+      if (todos || sensibles.length) {
+        // Solo lo que hace falta mirar (revisión de Fable, I3), y también lo ya redactado, por si
+        // la política se ha endurecido (A1).
+        const candidatos = await remoto.paraRedactar(o.cuaderno, TIPOS_CON_POSICION, todos ? null : sensibles);
         for (const x of candidatos) {
           if (!seguir()) break;
           const [mio] = await local.desde(x.dispositivo_id, x.seq - 1, 1);
           if (!mio || mio.suceso_id !== x.suceso_id) continue;
           const nuevo = await redactar(mio, o.alcance, (id) => politicas.get(id));
-          if (!nuevo.redactado) continue;
-          await remoto.redactarSubido(o.cuaderno, nuevo);
-          r.reredactados += 1;
+          if (!nuevo.redactado || nuevo.carga_sha256 === x.carga_sha256) continue;
+          // Lo que en la nube ya está igual o más grueso no se afina: relajar la política no
+          // devuelve precisión a lo compartido.
+          if (x.redactado && incertidumbreDe(x.carga) >= incertidumbreDe(nuevo.carga)) continue;
+          try {
+            await remoto.redactarSubido(o.cuaderno, nuevo);
+            r.reredactados += 1;
+          } catch (error) {
+            // Sin red o sin permiso sí cortan; un rechazo de este apunte, no (I1).
+            if (error instanceof ErrorRemoto && error.clase !== 'otro') throw error;
+            r.redaccionesFallidas.push({ suceso_id: x.suceso_id, motivo: error instanceof Error ? error.message : String(error) });
+          }
         }
       }
     }

@@ -15,6 +15,7 @@
 
 import { verificarHash } from '../../nucleo/registro-ts/suceso.ts';
 import type { Suceso } from '../../nucleo/registro-ts/suceso.ts';
+import { ErrorConflicto } from '../../nucleo/registro-ts/almacen.ts';
 import type { Informe } from '../../nucleo/registro-ts/almacen.ts';
 
 export interface Descarte {
@@ -81,12 +82,8 @@ export async function ingerirRescatando(sucesos: readonly Suceso[], anadir: Anad
   };
   for (const [dispositivo, delAparato] of [...porAparato].sort(([a], [b]) => a.localeCompare(b))) {
     const numeros = [...delAparato.keys()].sort((a, b) => a - b);
-    const total = [...delAparato.values()].reduce((n, v) => n + v.length, 0);
-    // Lo que entra: por cada número, sus versiones sanas. `hastaUnica` marca hasta dónde todas
-    // son inequívocas (una sola versión sana por número).
-    const sanos: Suceso[] = [];
-    let hastaUnica = -1;
-    let unica = true;
+    // Lo que entra: por cada número, sus versiones sanas.
+    const grupos: { seq: number; buenas: Suceso[] }[] = [];
     let corte: Descarte | null = null;
     for (const [k, seq] of numeros.entries()) {
       if (k > 0 && seq !== numeros[k - 1] + 1) {
@@ -111,31 +108,32 @@ export async function ingerirRescatando(sucesos: readonly Suceso[], anadir: Anad
         divergencias.push({ dispositivo, seq, motivo: `una versión dañada junto a la buena (${fallo}); entró la buena` });
       }
       if (buenas.length > 1) {
-        unica = false;
         divergencias.push({ dispositivo, seq, motivo: `${buenas.length} versiones distintas con huella válida` });
       }
-      sanos.push(...buenas);
-      if (unica) hastaUnica = sanos.length;
+      grupos.push({ seq, buenas });
     }
     if (corte) descartes.push(corte);
-    if (!sanos.length) continue;
+    if (!grupos.length) continue;
     try {
-      sumar(await anadir(sanos, { verificar: true }));
-    } catch (e) {
-      // Si las versiones distintas no las resuelve el almacén (no son una redacción y su
-      // original), entra el tramo inequívoco y el resto se descarta diciendo por qué.
-      const prefijo = hastaUnica > 0 ? sanos.slice(0, hastaUnica) : [];
-      const resto = sanos.length - prefijo.length;
-      if (prefijo.length && prefijo.length < sanos.length) {
-        try {
-          sumar(await anadir(prefijo, { verificar: true }));
-          descartes.push({ dispositivo, desdeSeq: sanos[prefijo.length].seq, cuantos: resto, motivo: `versiones distintas del mismo apunte: ${mensaje(e)}` });
+      sumar(await anadir(grupos.flatMap((g) => g.buenas), { verificar: true }));
+      continue;
+    } catch {
+      // Número a número, para saber dónde y por qué (revisión de Fable, I2).
+    }
+    for (const [k, g] of grupos.entries()) {
+      try {
+        sumar(await anadir(g.buenas, { verificar: true }));
+      } catch (e) {
+        if (e instanceof ErrorConflicto && e.conGuardado) {
+          // El número ya está ocupado aquí por otra versión: la cadena sigue intacta, así que
+          // no corta; se conserva lo guardado y se dice.
+          divergencias.push({ dispositivo, seq: g.seq, motivo: 'la copia trae otra versión de un apunte que ya estaba; se conserva la guardada' });
           continue;
-        } catch {
-          // cae abajo
         }
+        const motivo = e instanceof ErrorConflicto ? `versiones distintas del mismo apunte: ${mensaje(e)}` : mensaje(e);
+        descartes.push({ dispositivo, desdeSeq: g.seq, cuantos: grupos.length - k, motivo });
+        break;
       }
-      descartes.push({ dispositivo, desdeSeq: sanos[0].seq, cuantos: total, motivo: mensaje(e) });
     }
   }
   // Si no ha entrado nada de nada, el fallo original es la mejor explicación.

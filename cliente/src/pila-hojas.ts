@@ -1,9 +1,18 @@
 // Qué hoja manda en el teclado cuando hay más de una abierta (dictamen de Codex, hallazgo 8).
 //
-// Cada hoja se apila al montarse y se quita al desmontarse. Escape y Tab solo los atiende la de
-// arriba: una pulsación no cierra dos hojas ni pregunta por descartar la de debajo.
+// Escape y Tab solo los atiende la de arriba. «Arriba» es la última que se pintó, no la última
+// cuyo efecto corrió: React corre los efectos de los hijos antes que los del padre, así que dos
+// hojas anidadas montadas en la misma pasada se apilaban al revés (revisión de Fable, M8). Por
+// eso cada hoja reserva su número al pintarse (`reservar`) y se apila con él.
 
-const pila: symbol[] = [];
+let siguiente = 0;
+const montadas = new Set<number>();
+
+/** El número de esta hoja, en el orden en que se pintan. Llamar en el render (una vez). */
+export function reservar(): number {
+  siguiente += 1;
+  return siguiente;
+}
 
 export interface Apilada {
   /** ¿Es esta la hoja de arriba? */
@@ -11,14 +20,12 @@ export interface Apilada {
   readonly quitar: () => void;
 }
 
-export function apilar(): Apilada {
-  const yo = Symbol('hoja');
-  pila.push(yo);
+export function apilar(orden: number = reservar()): Apilada {
+  montadas.add(orden);
   return {
-    arriba: () => pila.at(-1) === yo,
+    arriba: () => Math.max(...montadas) === orden,
     quitar: () => {
-      const i = pila.lastIndexOf(yo);
-      if (i >= 0) pila.splice(i, 1);
+      montadas.delete(orden);
     },
   };
 }

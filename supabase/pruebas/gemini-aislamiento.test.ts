@@ -180,7 +180,7 @@ describe('Gemini · Aislamiento y permisos (Tarea A)', () => {
 
   test('lectora no puede llamar a ninguna función de escritura ni subir/borrar archivos', async () => {
     const hash = sha256(MINI_JPG);
-    const sucB = construirSuceso(cuadernoId, dispBerta, 1, 'observacion.creada', 'observacion', 'obs-b', {
+    const sucB = construirSuceso(cuadernoId, dispBerta, 1, 'ocurrencia.registrada', 'observacion', 'obs-b', {
       'cdc:notas': 'intento lectora',
     });
     const intentos: [string, Record<string, unknown>][] = [
@@ -221,8 +221,8 @@ describe('Gemini · Aislamiento y permisos (Tarea A)', () => {
   });
 
   test('carrera entre retirar_miembro y subir_sucesos: tras revocar la siguiente petición falla siempre', async () => {
-    const suc1 = construirSuceso(cuadernoId, dispBerta, 1, 'observacion.creada', 'observacion', 'obs-race-1', { 'cdc:notas': 'antes' });
-    const suc2 = construirSuceso(cuadernoId, dispBerta, 2, 'observacion.creada', 'observacion', 'obs-race-2', { 'cdc:notas': 'despues' });
+    const suc1 = construirSuceso(cuadernoId, dispBerta, 1, 'ocurrencia.registrada', 'observacion', 'obs-race-1', { 'cdc:notas': 'antes' });
+    const suc2 = construirSuceso(cuadernoId, dispBerta, 2, 'ocurrencia.registrada', 'observacion', 'obs-race-2', { 'cdc:notas': 'despues' });
 
     const [rev, sub1] = await Promise.all([
       ana.sb.rpc('retirar_miembro', { p_cuaderno: cuadernoId, p_usuario: berta.id }),
@@ -241,7 +241,7 @@ describe('Gemini · Aislamiento y permisos (Tarea A)', () => {
     'HALLAZGO G-A-01: redactar_suceso no debe permitir borrar campos no redactables (p. ej. cdc:notas) enviando {}',
     {},
     async () => {
-      const suc = construirSuceso(cuadernoId, dispAna, 2, 'observacion.creada', 'observacion', 'obs-red-1', {
+      const suc = construirSuceso(cuadernoId, dispAna, 2, 'ocurrencia.registrada', 'observacion', 'obs-red-1', {
         'dwc:decimalLatitude': 43.2,
         'dwc:decimalLongitude': -3.9,
         'cdc:notas': 'nota que no debe borrarse al redactar',

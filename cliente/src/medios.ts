@@ -99,11 +99,6 @@ export async function leer(hash: string): Promise<File | null> {
   return (await huellaRecordada(`medio/${hash}`, fichero)) === hash ? fichero : null;
 }
 
-/** URL de objeto para pintar el medio. Quien la pide es responsable de revocarla. */
-export async function urlDe(hash: string): Promise<string | null> {
-  const fichero = await leerSinComprobar(hash);
-  return fichero === null ? null : URL.createObjectURL(fichero);
-}
 
 /** Lo que ocupan los medios. Informativo, para la pantalla de estado. */
 export async function ocupacion(): Promise<{ ficheros: number; bytes: number }> {

@@ -175,7 +175,13 @@ export async function aparato(cuaderno: string, dispositivo: string): Promise<Ap
     cursor: (d) => almacen.cursor(d),
     desde: (d, s, l) => almacen.desde(d, s, l),
     dispositivos: () => almacen.dispositivos(),
-    anadir: (s, o) => almacen.anadir(s, o),
+    // Como el trabajador del teléfono: lo que baja adelanta el reloj del escritor (Fable, I4).
+    anadir: async (s, o) => {
+      const informe = await almacen.anadir(s, o);
+      const maximo = s.reduce<string | null>((m, x) => (m === null || x.hlc > m ? x.hlc : m), null);
+      if (escritor && maximo) escritor.reloj.recibir(maximo, Date.now());
+      return informe;
+    },
     filas: (t) => almacen.filas(t),
     medio: async (h) => medios.get(h) ?? null,
     // Sin lienzo en Node: la miniatura es un JPEG mínimo de mentira, del tamaño de una de verdad.

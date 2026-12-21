@@ -115,11 +115,21 @@ async function abrirAlmacen(): Promise<Almacen> {
  * mensajes de quien sea que consiga hablarle, y una tabla cerrada es la diferencia entre una
  * interfaz y una consola remota. */
 const METODOS: Record<string, (a: Almacen, args: readonly unknown[]) => Promise<unknown>> = {
-  anadir: (a, [sucesos, opciones]) =>
-    a.anadir(sucesos as Suceso[], (opciones ?? {}) as { verificar?: boolean; procedencia?: Record<string, string> }),
+  anadir: async (a, [sucesos, opciones]) => {
+    const informe = await a.anadir(sucesos as Suceso[], (opciones ?? {}) as { verificar?: boolean; procedencia?: Record<string, string> });
+    // El escritor de este hilo vive mucho: lo que baja también tiene que adelantar su reloj, para
+    // que lo que se escriba después vaya detrás (revisión de Fable, I4).
+    if (escritor) {
+      const maximo = (sucesos as Suceso[]).reduce<string | null>((m, s) => (m === null || s.hlc > m ? s.hlc : m), null);
+      if (maximo) escritor.reloj.recibir(maximo, Date.now());
+    }
+    return informe;
+  },
   reconstruir: (a) => a.reconstruir(),
   proyeccion: (a) => a.proyeccion(),
   todos: (a) => a.todos(),
+  apartados: (a) => a.apartados(),
+  guardarApartados: (a, [lista]) => a.guardarApartados(lista as { suceso_id: string; carga: string; carga_sha256: string; motivo: string }[]),
   filas: (a, [tabla]) => a.filas(tabla as string),
   fila: (a, [tabla, clave]) => a.fila(tabla as string, clave as string),
   cursor: (a, [dispositivo]) => a.cursor(dispositivo as string),
