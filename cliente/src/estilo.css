@@ -2603,3 +2603,77 @@ button.corregir-donde {
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+
+/* --- Foco a la vista ---------------------------------------------------------------------
+   El anillo de serie del navegador es de 1 px: con el sol de cara no se ve. El de los bocetos
+   (cuaderno-diseno/bocetos/cuaderno.css): 3 px del color de la acción, separado del control. */
+button:focus-visible,
+a:focus-visible,
+summary:focus-visible,
+[tabindex]:focus-visible {
+  outline: 3px solid var(--verde);
+  outline-offset: 2px;
+}
+.libreta-fila:focus-visible,
+.abrir-foto:focus-visible {
+  outline-offset: -3px;
+}
+
+/* --- Letra grande y página ampliada: lo que no cabe en una fila, baja a la siguiente ------- */
+.hipotesis-actos,
+.libreta-salida,
+.libreta-cuenta {
+  flex-wrap: wrap;
+}
+.libreta-salida-texto {
+  flex: 1 1 8rem;
+}
+.libreta-mas-cuerpo {
+  grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr));
+}
+.libreta-mas-cuerpo input,
+.libreta-mas-cuerpo select,
+.libreta-buscar input {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* --- Con la letra grande, las palabras de un botón no se parten: el botón baja de fila ------ */
+.pulgar-boton,
+.hoja-pie button {
+  overflow-wrap: normal;
+  word-break: normal;
+}
+/* En rem: la barra sigue a la letra de quien lee, no a la del cuerpo. Tres en fila mientras
+   quepan «Guardar» y «Audio» enteros; si no, dos y uno. */
+.pulgar {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 4.4rem), 1fr));
+  container-type: inline-size;
+}
+.pulgar-boton {
+  padding-inline: 0.15rem;
+}
+/* Cuando ya no caben tres (letra muy grande), la acción principal ocupa su fila entera. */
+@container (max-width: 14.3rem) {
+  .pulgar-boton.principal {
+    grid-column: 1 / -1;
+  }
+}
+.hoja-pie .botones,
+.gps,
+.aviso {
+  flex-wrap: wrap;
+}
+.hoja-pie .botones > * {
+  flex-grow: 1;
+}
+.libreta-fila {
+  flex-wrap: wrap;
+}
+.libreta-fila-texto {
+  flex: 1 1 9em;
+  min-width: 0;
+}
+.libreta-marcas {
+  flex-wrap: wrap;
+}
