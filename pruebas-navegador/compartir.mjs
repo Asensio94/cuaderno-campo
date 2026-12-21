@@ -15,10 +15,13 @@ const ROOT = path.resolve(import.meta.dirname, '..');
 const LAB_DIR = LAB;
 const SHOTS_DIR = path.join(LAB_DIR, 'capturas');
 const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
-const APP_URL = 'http://127.0.0.1:5181/cuaderno-campo/';
-const SUPA_URL = 'http://127.0.0.1:55321';
-const SUPA_SECRET = JSON.parse((await import('node:child_process')).execSync('npx supabase status -o json', { cwd: ROOT, stdio: ['ignore','pipe','ignore'] }).toString().replace(/^[^{]*/, '')).SECRET_KEY;
-const MAILPIT = 'http://127.0.0.1:55324';
+const APP_URL = process.env.CDC_URL ?? 'http://127.0.0.1:5181/cuaderno-campo/';
+// La pila es la que esté arrancada en esta copia de trabajo: sus puertos salen de ella, no de aquí.
+const PILA = JSON.parse((await import('node:child_process')).execSync('npx supabase status -o json', { cwd: ROOT, stdio: ['ignore','pipe','ignore'] }).toString().replace(/^[^{]*/, ''));
+const SUPA_URL = PILA.API_URL;
+if (!/^http:\/\/(127\.0\.0\.1|localhost):/.test(SUPA_URL)) throw new Error(`solo contra la pila local, no contra ${SUPA_URL}`);
+const SUPA_SECRET = PILA.SECRET_KEY ?? PILA.SERVICE_ROLE_KEY;
+const MAILPIT = PILA.MAILPIT_URL ?? PILA.INBUCKET_URL;
 
 async function provisionLocalUser(email) {
   const res = await fetch(`${SUPA_URL}/auth/v1/admin/users`, {
@@ -381,7 +384,7 @@ async function main() {
 
     // Step 4: Berta modifies as editor (adds a note)
     await berta.waitText('Nota');
-    await berta.clickButton('Nota', true);
+    await berta.clickButton('Nota de paisaje', true);
     await berta.waitText('Guardar nota');
     await berta.eval(`(() => {
       const ta = document.querySelector('textarea');
@@ -450,7 +453,7 @@ async function main() {
     const avisoSalidaLectora = (await berta.text()).includes('se queda en este aparato y no\n      sube') || /se queda en este aparato y no\s+sube a la nube/.test(await berta.text());
     let bertaCouldAddNote = false;
     try {
-      await berta.clickButton('Nota', true);
+      await berta.clickButton('Nota de paisaje', true);
       await berta.waitText('Guardar nota', 4000);
       await berta.eval(`(() => {
         const ta = document.querySelector('textarea');
