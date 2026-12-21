@@ -10,6 +10,10 @@ import './estilo.css';
 import { arrancarActualizaciones } from './actualizar.ts';
 import { Aplicacion } from './aplicacion.tsx';
 import { Diagnostico } from './pantalla-diagnostico.tsx';
+import { aplicarSol } from './sol.ts';
+
+// Antes de pintar nada: que no haya un fogonazo de marfil antes del blanco.
+aplicarSol();
 
 function Raiz() {
   const [ruta, setRuta] = useState(location.hash);

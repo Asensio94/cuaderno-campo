@@ -35,6 +35,7 @@ const TRAZOS = {
   candado: 'M6 11h12v9H6z M9 11V8a3 3 0 0 1 6 0v3',
   micro: 'M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z M6 11a6 6 0 0 0 12 0 M12 17v4 M9 21h6',
   parar: 'M7 7h10v10H7z',
+  sol: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1',
   etiqueta: 'M3 12l9-9h9v9l-9 9z M16.5 7.5v.01',
 } as const;
 

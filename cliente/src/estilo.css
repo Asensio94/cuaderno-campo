@@ -62,6 +62,48 @@
   }
 }
 
+/* Modo de sol (propuesta reversible, sol.ts): negro sobre blanco y divisores oscuros. Va
+   después del bloque de oscuro y con una clase, así que manda también con el aparato en oscuro.
+   Negro sobre blanco, 21:1; --tenue, 16:1; --linea, 5,3:1; blanco sobre la teja oscura, 8,2:1. */
+:root.sol {
+  color-scheme: light;
+  --papel: #ffffff;
+  --lienzo: #ffffff;
+  --tinta: #000000;
+  --tenue: #1f1f1f;
+  --linea: #6b6b6b;
+  --realce: #ffffff;
+  --verde: #8f3412;
+  --verde-tinta: #ffffff;
+  --bien: #0b4a2c;
+  --flojo: #5c3d00;
+  --mal: #7a1211;
+  --bien-fondo: #ffffff;
+  --flojo-fondo: #ffffff;
+  --mal-fondo: #ffffff;
+  --sombra: none;
+}
+/* Sin fondos de color que distingan, distinguen los bordes. */
+:root.sol .tarjeta,
+:root.sol .aviso,
+:root.sol .ficha,
+:root.sol .secundario,
+:root.sol .datos,
+:root.sol .libreta-portada,
+:root.sol .libreta-mini,
+:root.sol .libreta-fila[aria-current='true'] {
+  border-width: 2px;
+  border-style: solid;
+  border-color: var(--tinta);
+}
+/* Lo que no se puede pulsar no se aclara (al sol lo pálido desaparece): se dice con el trazo. */
+:root.sol button:disabled {
+  opacity: 1;
+  background: #ffffff;
+  color: #1f1f1f;
+  border: 2px dashed #6b6b6b;
+}
+
 * {
   box-sizing: border-box;
   -webkit-tap-highlight-color: transparent;
@@ -2542,4 +2584,11 @@ button.corregir-donde {
   padding: 0.15rem 0;
   border-top: 1px solid var(--linea);
   font-size: 0.95rem;
+}
+
+/* --- Interruptor del modo de sol --------------------------------------------------------- */
+.sol-interruptor {
+  display: grid;
+  gap: 0.4rem;
+  justify-items: start;
 }

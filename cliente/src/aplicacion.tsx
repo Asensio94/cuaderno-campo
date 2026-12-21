@@ -80,6 +80,7 @@ import {
 } from './piezas.tsx';
 import type { Eleccion } from './piezas.tsx';
 import { PanelBirdnet } from './birdnet/panel.tsx';
+import { ponerSol, solPuesto } from './sol.ts';
 import { fragmentoDe } from './birdnet/logica.ts';
 import { PantallaNube, resumenSinc, useEstadoSinc } from './pantalla-nube.tsx';
 import { alRecibir, arrancar as arrancarSinc, avisarDeCambio, traerOriginal } from './sinc/servicio.ts';
@@ -586,6 +587,30 @@ function Restaurador({
   );
 }
 
+/** El modo de sol, a mano. Propuesta reversible: ver sol.ts. */
+function InterruptorSol() {
+  const [puesto, setPuesto] = useState(solPuesto);
+  return (
+    <section className="lista sol-interruptor">
+      <button
+        type="button"
+        className="secundario"
+        aria-pressed={puesto}
+        onClick={() => {
+          ponerSol(!puesto);
+          setPuesto(!puesto);
+        }}
+      >
+        <Icono n="sol" tam={18} />
+        {puesto ? 'Modo de sol: puesto' : 'Modo de sol'}
+      </button>
+      <p className="tenue apunte">
+        Negro sobre blanco, para leer con el sol de cara. Es de este aparato y se quita igual.
+      </p>
+    </section>
+  );
+}
+
 function CopiaSeguridad({ nombre, recargar }: { nombre: string; recargar: () => void }) {
   const [ocupado, setOcupado] = useState(false);
   const [mensaje, setMensaje] = useState<{ tono: 'bien' | 'mal' | 'flojo'; texto: string } | null>(
@@ -1055,6 +1080,8 @@ function Inicio({
       </section>
 
       <CopiaSeguridad nombre={cuaderno.nombre} recargar={recargar} />
+
+      <InterruptorSol />
 
       <p className="pie">
         <a href="#/conformidad">Diagnóstico del almacén</a>
