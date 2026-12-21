@@ -18,6 +18,8 @@ export interface Ficha {
   readonly audios: number;
   readonly determinada: boolean;
   readonly conPosicion: boolean;
+  /** Una nota de paisaje: se busca por texto, fecha y lugar, pero no es una observación. */
+  readonly nota?: boolean;
 }
 
 export type Medio = '' | 'foto' | 'audio' | 'sin';
@@ -80,6 +82,8 @@ export function filtrar(fichas: readonly Ficha[], f: Filtros): Ficha[] {
     const dia = diaDe(x.cuando);
     if (f.desde && dia < f.desde) return false;
     if (f.hasta && dia > f.hasta) return false;
+    // Los filtros que hablan de observaciones (qué es, con qué medios, dónde) no traen notas.
+    if (x.nota && (f.grupo || f.pendiente || f.medio !== '' || f.sinPosicion)) return false;
     if (f.grupo && !x.grupos.includes(f.grupo)) return false;
     if (f.lugar && (x.lugar || SIN_LUGAR) !== f.lugar) return false;
     if (f.pendiente && x.determinada) return false;

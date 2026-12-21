@@ -2592,3 +2592,14 @@ button.corregir-donde {
   gap: 0.4rem;
   justify-items: start;
 }
+
+/* --- Nota de paisaje en la libreta: se lee entera, no es una ficha -------------------------- */
+.libreta-fila.nota .que {
+  font-family: var(--serif);
+  font-style: italic;
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}

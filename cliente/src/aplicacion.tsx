@@ -29,7 +29,7 @@ import {
   dispositivoId,
   enmendarOcurrencia,
   estado,
-  libreta as leerLibreta,
+  libretaEntera as leerLibreta,
   fijarSensibilidad,
   limpiarCaracteres,
   iniciarSalida,
@@ -40,6 +40,7 @@ import {
 } from './campo.ts';
 import type {
   EntradaLibreta,
+  NotaLibreta,
   EstadoCampo,
   Identificacion,
   Lugar,
@@ -2004,6 +2005,7 @@ export function Aplicacion() {
   const instalacion = useInstalacion();
   const [filtros, setFiltros] = useState<Filtros>(leerFiltros);
   const [hojas, setHojas] = useState<readonly EntradaLibreta[] | null>(null);
+  const [paisajes, setPaisajes] = useState<readonly NotaLibreta[]>([]);
   /** La salida se abrió desde la libreta: «Volver» regresa a ella, con su búsqueda. */
   const [deLibreta, setDeLibreta] = useState(false);
   const enLibreta = pantalla.tipo === 'libreta' || (pantalla.tipo === 'detalle' && pantalla.desde === 'libreta');
@@ -2011,8 +2013,10 @@ export function Aplicacion() {
   useEffect(() => {
     if (!enLibreta) return;
     let vivo = true;
-    void leerLibreta().then((h) => {
-      if (vivo) setHojas(h);
+    void leerLibreta().then((l) => {
+      if (!vivo) return;
+      setHojas(l.hojas);
+      setPaisajes(l.paisajes);
     });
     return () => {
       vivo = false;
@@ -2228,6 +2232,7 @@ export function Aplicacion() {
         {aviso}
         <PantallaLibreta
           entradas={hojas}
+          paisajes={paisajes}
           filtros={filtros}
           cambiar={(f) => {
             setFiltros(f);

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { FILTROS_VACIOS, contarFiltros, filtrar, lugaresDe, type Ficha } from './libreta.ts';
+import { FILTROS_VACIOS, contarFiltros, filtrar, lugaresDe, type Ficha, type Filtros } from './libreta.ts';
 
 const ficha = (id: string, extra: Partial<Ficha>): Ficha => ({
   id,
@@ -65,4 +65,16 @@ test('los filtros se combinan: cada uno estrecha', () => {
   assert.deepEqual(ids(filtrar(TODAS, f)), ['seta']);
   assert.equal(contarFiltros(f), 4);
   assert.deepEqual(ids(filtrar(TODAS, { ...f, grupo: 'Planta' })), []);
+});
+
+test('una nota de paisaje se busca por texto, fecha y lugar, y no entra en los filtros de observación', () => {
+  const base = { salidaId: 's', cuando: '2026-10-14', lugar: 'Hayedo', grupos: [], fotos: 0, audios: 0, determinada: true, conPosicion: true };
+  const nota: Ficha = { ...base, id: 'nota:1', texto: 'Niebla en el fondo del valle', nota: true };
+  const seta: Ficha = { ...base, id: 'o1', texto: 'Seta parda', determinada: false, conPosicion: false };
+  const ids = (f: Partial<Filtros>) => filtrar([nota, seta], { ...FILTROS_VACIOS, ...f }).map((x) => x.id);
+  assert.deepEqual(ids({ texto: 'niebla' }), ['nota:1']);
+  assert.deepEqual(ids({ lugar: 'Hayedo', desde: '2026-10-14', hasta: '2026-10-14' }), ['nota:1', 'o1']);
+  assert.deepEqual(ids({ pendiente: true }), ['o1']);
+  assert.deepEqual(ids({ medio: 'sin' }), ['o1']);
+  assert.deepEqual(ids({ sinPosicion: true }), ['o1']);
 });

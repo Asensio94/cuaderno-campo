@@ -655,6 +655,8 @@ export interface Nota {
   readonly id: string;
   readonly cuerpo: string;
   readonly ocurrenciaId?: string;
+  /** La salida en la que se escribió. */
+  readonly salidaId?: string;
   /** Del suceso, no de la proyección: la nota no lleva hora propia. Sirve para ordenarla en la
    * línea de tiempo de la salida junto a las observaciones. */
   readonly escritaEn?: string;
@@ -777,9 +779,21 @@ export interface EntradaLibreta {
 /** El cuaderno entero, para hojearlo y buscar en él: todas las observaciones de todas las
  * salidas, la más reciente primero. Las retractadas van, marcadas: siguen en el cuaderno. */
 export async function libreta(): Promise<EntradaLibreta[]> {
+  return (await libretaEntera()).hojas;
+}
+
+/** Una nota de paisaje en la libreta: no cuelga de ninguna observación, cuelga de su salida. */
+export interface NotaLibreta {
+  readonly nota: Nota;
+  readonly salida: Salida;
+}
+
+/** La libreta con todo lo que se escribió: las observaciones y, aparte, las notas de paisaje.
+ * Aparte porque no son observaciones: no se cuentan como tales ni tienen nada que identificar. */
+export async function libretaEntera(): Promise<{ hojas: EntradaLibreta[]; paisajes: NotaLibreta[] }> {
   const { todas, todasLasNotas, salidas } = await leer(undefined, true);
   const porId = new Map(salidas.map((s) => [s.id, s]));
-  return todas
+  const hojas = todas
     .flatMap((o) => {
       const salida = porId.get(o.salidaId);
       return salida
@@ -787,6 +801,11 @@ export async function libreta(): Promise<EntradaLibreta[]> {
         : [];
     })
     .sort((a, b) => (b.o.capturadoEn ?? b.salida.fecha).localeCompare(a.o.capturadoEn ?? a.salida.fecha));
+  const paisajes = todasLasNotas.flatMap((nota) => {
+    const salida = nota.ocurrenciaId === undefined && nota.salidaId ? porId.get(nota.salidaId) : undefined;
+    return salida ? [{ nota, salida }] : [];
+  });
+  return { hojas, paisajes };
 }
 
 interface Leido extends EstadoCampo {
@@ -963,6 +982,7 @@ async function leer(verSalida: string | undefined, conTodas: boolean): Promise<L
         id: notaId,
         cuerpo: String(f['cdc:cuerpoMarkdown']),
         ocurrenciaId: texto(f, 'dwc:occurrenceID'),
+        salidaId: texto(f, 'dwc:eventID'),
         escritaEn: horaNota.get(notaId),
       };
   };

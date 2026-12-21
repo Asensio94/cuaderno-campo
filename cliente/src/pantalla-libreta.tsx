@@ -4,7 +4,7 @@
 // volver: quien está repasando «setas sin identificar» no quiere volver a decirlo cada vez.
 import { useEffect, useMemo } from 'react';
 
-import type { EntradaLibreta, Observacion } from './campo.ts';
+import type { EntradaLibreta, NotaLibreta, Observacion } from './campo.ts';
 import { gruposApuntados } from './caracteres.tsx';
 import {
   FILTROS_VACIOS,
@@ -64,6 +64,32 @@ function aFicha({ o, salida, notas }: EntradaLibreta): Ficha {
   };
 }
 
+const idNota = (n: NotaLibreta) => `nota:${n.nota.id}`;
+
+function aFichaNota(n: NotaLibreta): Ficha {
+  return {
+    id: idNota(n),
+    salidaId: n.salida.id,
+    cuando: diaLocal(n.nota.escritaEn ?? inicioDe(n.salida.fecha)),
+    lugar: n.salida.localidad ?? '',
+    texto: n.nota.cuerpo,
+    grupos: [],
+    fotos: 0,
+    audios: 0,
+    determinada: true,
+    conPosicion: true,
+    nota: true,
+  };
+}
+
+/** Lo que hay en una salida, de las dos clases, para ponerlo en una sola lista por hora. */
+type Renglon = { readonly e: EntradaLibreta; readonly n?: undefined } | { readonly n: NotaLibreta; readonly e?: undefined };
+const momento = (r: Renglon): number => {
+  const iso = r.e ? (r.e.o.capturadoEn ?? inicioDe(r.e.salida.fecha)) : (r.n.nota.escritaEn ?? inicioDe(r.n.salida.fecha));
+  const t = Date.parse(iso);
+  return Number.isNaN(t) ? 0 : t;
+};
+
 const SIN_PORTADA = (
   <span className="libreta-portada vacia" aria-hidden="true">
     <Curvas tam={28} />
@@ -89,6 +115,7 @@ const MEDIOS: readonly (readonly [Medio, string])[] = [
 
 export function PantallaLibreta({
   entradas,
+  paisajes,
   filtros,
   cambiar,
   abierta,
@@ -100,6 +127,8 @@ export function PantallaLibreta({
 }: {
   /** `null` mientras se lee. */
   entradas: readonly EntradaLibreta[] | null;
+  /** Las notas de paisaje: van en la lista, por su hora, y no cuentan como observaciones. */
+  paisajes: readonly NotaLibreta[];
   filtros: Filtros;
   cambiar: (f: Filtros) => void;
   /** La observación que está abierta al lado, si la hay. */
@@ -117,21 +146,29 @@ export function PantallaLibreta({
     return () => document.body.classList.remove('con-libreta');
   }, []);
 
-  const fichas = useMemo(() => (entradas ?? []).map(aFicha), [entradas]);
+  const fichas = useMemo(() => [...(entradas ?? []).map(aFicha), ...paisajes.map(aFichaNota)], [entradas, paisajes]);
   const visibles = useMemo(() => new Set(filtrar(fichas, filtros).map((f) => f.id)), [fichas, filtros]);
   const grupos = useMemo(() => {
-    const porSalida = new Map<string, EntradaLibreta[]>();
-    for (const e of entradas ?? []) {
-      if (!visibles.has(e.o.id)) continue;
-      const lista = porSalida.get(e.salida.id);
-      if (lista) lista.push(e);
-      else porSalida.set(e.salida.id, [e]);
+    const renglones: Renglon[] = [
+      ...(entradas ?? []).filter((e) => visibles.has(e.o.id)).map((e) => ({ e })),
+      ...paisajes.filter((n) => visibles.has(idNota(n))).map((n) => ({ n })),
+    ];
+    renglones.sort((a, b) => momento(b) - momento(a));
+    const porSalida = new Map<string, Renglon[]>();
+    for (const r of renglones) {
+      const salida = (r.e ?? r.n).salida.id;
+      const lista = porSalida.get(salida);
+      if (lista) lista.push(r);
+      else porSalida.set(salida, [r]);
     }
     return [...porSalida.values()];
-  }, [entradas, visibles]);
+  }, [entradas, paisajes, visibles]);
 
   const activos = contarFiltros(filtros);
   const total = fichas.length;
+  const observaciones = (entradas ?? []).length;
+  const observacionesVisibles = (entradas ?? []).filter((e) => visibles.has(e.o.id)).length;
+  const notasVisibles = paisajes.filter((n) => visibles.has(idNota(n))).length;
   const poner = (parche: Partial<Filtros>) => cambiar({ ...filtros, ...parche });
   const lugares = lugaresDe(fichas);
   const gruposHay = gruposDe(fichas);
@@ -235,8 +272,9 @@ export function PantallaLibreta({
           <p className="libreta-cuenta" role="status">
             <span>
               {activos === 0
-                ? plural(total, 'observación', 'observaciones')
-                : `${visibles.size} de ${plural(total, 'observación', 'observaciones')}`}
+                ? plural(observaciones, 'observación', 'observaciones')
+                : `${observacionesVisibles} de ${plural(observaciones, 'observación', 'observaciones')}`}
+              {notasVisibles > 0 && ` · ${plural(notasVisibles, 'nota de paisaje', 'notas de paisaje')}`}
             </span>
             {activos > 0 && (
               <button type="button" className="secundario compacto" onClick={() => cambiar(FILTROS_VACIOS)}>
@@ -255,8 +293,8 @@ export function PantallaLibreta({
             </div>
           ) : (
             grupos.map((grupo) => {
-              const { salida } = grupo[0];
-              const portada = grupo.find((e) => e.o.fotos.length > 0)?.o.fotos[0];
+              const { salida } = grupo[0].e ?? grupo[0].n;
+              const portada = grupo.find((r) => r.e && r.e.o.fotos.length > 0)?.e?.o.fotos[0];
               return (
                 <section key={salida.id} className="libreta-grupo">
                   <header className="libreta-salida">
@@ -273,7 +311,24 @@ export function PantallaLibreta({
                     </button>
                   </header>
                   <ul>
-                    {grupo.map(({ o }) => {
+                    {grupo.map((renglon) => {
+                      if (renglon.n) {
+                        const { nota } = renglon.n;
+                        return (
+                          <li key={idNota(renglon.n)}>
+                            <button type="button" className="libreta-fila nota" onClick={() => verSalida(salida.id)}>
+                              <span className="libreta-hora">{hora(nota.escritaEn, salida.fecha)}</span>
+                              <span className="libreta-fila-texto">
+                                <span className="que">{nota.cuerpo}</span>
+                                <span className="libreta-marcas">
+                                  <span className="etiqueta">Nota de paisaje</span>
+                                </span>
+                              </span>
+                            </button>
+                          </li>
+                        );
+                      }
+                      const { o } = renglon.e;
                       const propuesta = o.identificaciones.find((i) => i.estado !== 'rejected' && !i.modeloVersion) ??
                         o.identificaciones.find((i) => i.estado !== 'rejected');
                       const nombre = o.determinacion ?? propuesta;
