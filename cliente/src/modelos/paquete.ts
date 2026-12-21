@@ -186,13 +186,18 @@ export async function catalogo(): Promise<Paquete[]> {
   return lista.sort((a, b) => a.nombre.localeCompare(b.nombre));
 }
 
+/** Orden de versiones de pesos con los números como números: `V10.0` va después de `V3.0`
+ * (relevo-gemini/D, G-D-01). */
+export const compararPesos = (a: string, b: string): number =>
+  a.localeCompare(b, 'en', { numeric: true, sensitivity: 'base' });
+
 /** El paquete completo de un modelo, si lo hay. Con dos versiones, la de pesos más altos. */
 export async function paqueteDe(modelo: string): Promise<Paquete | null> {
   // Uno que esta edición no admite puede seguir en el aparato de antes: no se usa.
   const candidatos = (await catalogo()).filter(
     (p) => !p.parcial && p.cabecera?.modelo === modelo && modeloAdmitido(p.cabecera.licencia),
   );
-  candidatos.sort((a, b) => (b.cabecera?.pesos ?? '').localeCompare(a.cabecera?.pesos ?? ''));
+  candidatos.sort((a, b) => compararPesos(b.cabecera?.pesos ?? '', a.cabecera?.pesos ?? ''));
   return candidatos[0] ?? null;
 }
 
@@ -249,7 +254,8 @@ async function terminar(dir: FileSystemDirectoryHandle, nombre: string): Promise
   }
   if (!modeloAdmitido(cabecera.licencia)) {
     // Descargado de una dirección: la licencia no se sabe hasta leer la cabecera. Se borra.
-    await borrarFichero(dir, `${nombre}.parcial`).catch(() => undefined);
+    // Todo: el parcial y la nota de reanudación (relevo-gemini/D, G-D-03).
+    await borrarFichero(dir, nombre).catch(() => undefined);
     throw new ErrorPaquete(MOTIVO_NO_ADMITIDO);
   }
   const manejador = await afianzar(dir, `${nombre}.parcial`, nombre);
