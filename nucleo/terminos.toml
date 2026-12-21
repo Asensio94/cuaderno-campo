@@ -92,16 +92,19 @@ tabla = "proy_ocurrencia"
 papel = "nucleo"
 uri = "http://rs.tdwg.org/dwc/terms/Occurrence"
 fichero = "occurrence.txt"
+# Van los tres o ninguno, en el alta y en cada enmienda: una coordenada sin su incertidumbre es
+# una precisión inventada, y media coordenada no es un sitio.
+juntos = [["dwc:decimalLatitude", "dwc:decimalLongitude", "dwc:coordinateUncertaintyInMeters"]]
 campos = [
   { termino = "dwc:occurrenceID", tipo = "texto", clave = true, nota = "UUID v4 generado en el dispositivo, nunca en el servidor" },
   { termino = "cdc:cuadernoID", tipo = "texto", requerido = true, indice = true, exportar = false },
   { termino = "dwc:eventID", tipo = "texto", requerido = true, indice = true },
   { termino = "dwc:basisOfRecord", tipo = "texto", requerido = true, predeterminado = "HumanObservation" },
   { termino = "dwc:recordedBy", tipo = "texto", requerido = true },
-  { termino = "dwc:decimalLatitude", tipo = "real", requerido = true, indice = true },
-  { termino = "dwc:decimalLongitude", tipo = "real", requerido = true, indice = true },
+  { termino = "dwc:decimalLatitude", tipo = "real", indice = true, nota = "opcional: una observación puede no tener posición (ver `juntos`)" },
+  { termino = "dwc:decimalLongitude", tipo = "real", indice = true },
   { termino = "dwc:geodeticDatum", tipo = "texto", requerido = true, predeterminado = "WGS84" },
-  { termino = "dwc:coordinateUncertaintyInMeters", tipo = "real", requerido = true, nota = "precisión real del GPS, nunca inventada" },
+  { termino = "dwc:coordinateUncertaintyInMeters", tipo = "real", nota = "precisión real del GPS, nunca inventada" },
   { termino = "cdc:altitudGpsElipsoidal", tipo = "real", nota = "altura elipsoidal del GPS. NO es minimumElevationInMeters (ADR §1.8)" },
   { termino = "cdc:altitudGpsExactitud", tipo = "real" },
   { termino = "dwc:minimumElevationInMeters", tipo = "real", nota = "solo si se ha derivado de un MDE" },

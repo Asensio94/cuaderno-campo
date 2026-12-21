@@ -37,7 +37,8 @@ import type { Suceso } from './suceso.ts';
 import { claseDe } from './validacion.ts';
 
 // 2: Identification.cdc:medioID (ADR §15.15). 3: Occurrence.dwc:dynamicProperties (§15.20).
-export const VERSION_PROYECCION = 3;
+// 4: la posición de una Occurrence deja de ser obligatoria (va entera o no va: `juntos`).
+export const VERSION_PROYECCION = 4;
 
 export const COLUMNAS_SUCESO = [
   'suceso_id',

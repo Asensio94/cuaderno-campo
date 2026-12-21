@@ -97,6 +97,7 @@ CREATE INDEX IF NOT EXISTS "proy_salida_salida_compartida_id" ON "proy_salida" (
 
 -- Occurrence (nucleo)
 -- occurrence_id: UUID v4 generado en el dispositivo, nunca en el servidor
+-- decimal_latitude: opcional: una observación puede no tener posición (ver `juntos`)
 -- coordinate_uncertainty_in_meters: precisión real del GPS, nunca inventada
 -- altitud_gps_elipsoidal: altura elipsoidal del GPS. NO es minimumElevationInMeters (ADR §1.8)
 -- minimum_elevation_in_meters: solo si se ha derivado de un MDE
@@ -110,10 +111,10 @@ CREATE TABLE IF NOT EXISTS "proy_ocurrencia" (
   "event_id" TEXT NOT NULL,
   "basis_of_record" TEXT NOT NULL DEFAULT 'HumanObservation',
   "recorded_by" TEXT NOT NULL,
-  "decimal_latitude" REAL NOT NULL,
-  "decimal_longitude" REAL NOT NULL,
+  "decimal_latitude" REAL,
+  "decimal_longitude" REAL,
   "geodetic_datum" TEXT NOT NULL DEFAULT 'WGS84',
-  "coordinate_uncertainty_in_meters" REAL NOT NULL,
+  "coordinate_uncertainty_in_meters" REAL,
   "altitud_gps_elipsoidal" REAL,
   "altitud_gps_exactitud" REAL,
   "minimum_elevation_in_meters" REAL,

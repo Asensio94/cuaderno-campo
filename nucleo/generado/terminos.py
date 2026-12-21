@@ -128,13 +128,13 @@ class FilaOccurrence(TypedDict):
     # dwc:basisOfRecord
     recorded_by: str
     # dwc:recordedBy
-    decimal_latitude: float
-    # dwc:decimalLatitude
-    decimal_longitude: float
+    decimal_latitude: NotRequired[float | None]
+    # dwc:decimalLatitude: opcional: una observación puede no tener posición (ver `juntos`)
+    decimal_longitude: NotRequired[float | None]
     # dwc:decimalLongitude
     geodetic_datum: str
     # dwc:geodeticDatum
-    coordinate_uncertainty_in_meters: float
+    coordinate_uncertainty_in_meters: NotRequired[float | None]
     # dwc:coordinateUncertaintyInMeters: precisión real del GPS, nunca inventada
     altitud_gps_elipsoidal: NotRequired[float | None]
     # cdc:altitudGpsElipsoidal: altura elipsoidal del GPS. NO es minimumElevationInMeters (ADR §1.8)

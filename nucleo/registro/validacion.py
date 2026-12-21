@@ -101,6 +101,18 @@ def validar_carga(
                 f"{tipo.tipo}: {termino} = {valor!r} fuera de {list(campo.enum)}"
             )
 
+    # Los grupos de `juntos`: todos o ninguno, y todos con valor o todos nulos.
+    for grupo in clase.juntos:
+        presentes = [t for t in grupo if t in carga]
+        if not presentes:
+            continue
+        con_valor = [t for t in presentes if carga[t] is not None]
+        if len(presentes) != len(grupo) or (con_valor and len(con_valor) != len(grupo)):
+            raise ErrorValidacion(
+                f"{tipo.tipo}: una posición va entera o no va: {list(grupo)} "
+                f"se apuntan juntos, y llegó {sorted(presentes)}"
+            )
+
     if tipo.modo == "completo":
         for campo in clase.campos_de_carga:
             if campo.requerido and campo.termino not in carga:

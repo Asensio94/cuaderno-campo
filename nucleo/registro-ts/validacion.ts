@@ -85,6 +85,19 @@ export function validarCarga(
     }
   }
 
+  // Los grupos de `juntos`: todos o ninguno, y todos con valor o todos nulos.
+  for (const grupo of clase.juntos) {
+    const presentes = grupo.filter((t) => t in carga);
+    if (presentes.length === 0) continue;
+    const conValor = presentes.filter((t) => carga[t] !== null && carga[t] !== undefined);
+    if (presentes.length !== grupo.length || (conValor.length > 0 && conValor.length !== grupo.length)) {
+      throw new ErrorValidacion(
+        `${tipo.tipo}: una posición va entera o no va: ${JSON.stringify(grupo)} ` +
+          `se apuntan juntos, y llegó ${JSON.stringify([...presentes].sort())}`,
+      );
+    }
+  }
+
   if (tipo.modo === 'completo') {
     for (const campo of camposDeCarga(clase)) {
       if (
