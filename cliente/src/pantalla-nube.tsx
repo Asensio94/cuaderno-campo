@@ -511,8 +511,10 @@ function BorrarCuenta({ hacer, ocupado }: { hacer: Hacer; ocupado: boolean }) {
       ) : (
         <>
           <p className="tenue">
-            Antes elimina de la nube tus cuadernos (arriba). Borrar la cuenta quita tu acceso a los
-            que te compartían y no se puede deshacer. Lo que hay en tus aparatos se queda.
+            Antes elimina de la nube tus cuadernos (arriba). Si añadiste apuntes o fotos al cuaderno
+            de otra persona, la cuenta no se puede borrar desde aquí: lo que aportaste es parte de su
+            registro. Borrar la cuenta quita tu acceso a los que te compartían y no se puede deshacer.
+            Lo que hay en tus aparatos se queda.
           </p>
           <button type="button" className="peligro" disabled={ocupado} onClick={() => void hacer(async () => { await nube.eliminarCuenta(); await salir().catch(() => undefined); }, 'Cuenta borrada.')}>
             Borrar mi cuenta

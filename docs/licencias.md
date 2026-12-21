@@ -16,10 +16,10 @@ Fecha de la revisión: 2026-12-20. Rama `feat/sync-supabase`.
 
 El repositorio **no tiene fichero `LICENSE`** [local: raíz del repositorio; README.md, final de
 «Fuentes y licencias»: «La licencia del código está sin decidir»]. `package.json` declara
-`"private": true` y en `description` «Uso personal, no comercial». **Decisión pendiente del
-titular**: hasta que se elija licencia, nadie más tiene permiso de uso, y la descripción de
-`package.json` y la primera línea del README («Uso personal y no comercial») hay que cambiarlas
-cuando se decida la edición comercial.
+`"private": true` y en `description` «Cuaderno de campo digital. Local primero, con
+sincronización opcional (ver README).», y el README ya distingue entre edición personal y
+edición comercial. **Decisión pendiente del titular**: hasta que se elija licencia y se
+publique el fichero `LICENSE`, nadie más tiene permiso de uso sobre el código propio.
 
 ## 1. Dependencias de ejecución del paquete del cliente
 
@@ -141,7 +141,7 @@ La edición comercial se construye con `VITE_EDICION=comercial` (`cliente/src/ed
 
 - **En el paquete.** El ejecutor de V2.4 se sustituye por un módulo vacío al construir
   (`cliente/vite.config.ts`). Comprobado: la construcción comercial tiene un trabajador menos,
-  no contiene TensorFlow.js y pesa 1,8 MB menos (32,4 MB frente a 34,3 MB).
+  no contiene TensorFlow.js y pesa 1,8 MB menos (32,5 MB frente a 34,3 MB; medido el 21-12-2026 sobre la candidata: 32.468.579 y 34.298.677 bytes).
 - **En la descarga diferida.** Un `.modelo` lleva su licencia en la cabecera. La edición
   comercial rechaza, al importar un fichero y al traerlo de una dirección, todo modelo cuya
   licencia no esté en una lista cerrada (Apache 2.0, MIT, BSD de tres cláusulas, CC BY 4.0,
@@ -172,8 +172,8 @@ Publicar la comercial es una decisión de despliegue, con su dominio (docs/mudan
 - Obligaciones de atribución agregadas (pantalla de créditos): CC BY (PlantCLEF), CC BY-SA
   (Wikipedia, que además impone misma licencia al texto de las fichas), ODbL (OpenStreetMap),
   Apache-2.0 (BirdNET+, TensorFlow.js), MIT/BSD (bibliotecas) y OFL (Noto Sans).
-- Dependencias que arrastra el paquete de ejecución (193 entradas en `package-lock.json`, sin
-  las de desarrollo): 92 MIT, 16 ISC, 20 BSD, 12 Apache 2.0 o doble MIT/Apache, 1 0BSD y 2 sin
+- Dependencias que arrastra el paquete de ejecución (143 entradas en `package-lock.json`, sin
+  las de desarrollo; recontado el 21-12-2026, el desglose suma 143): 92 MIT, 16 ISC, 20 BSD, 12 Apache 2.0 o doble MIT/Apache, 1 0BSD y 2 sin
   campo de licencia en el lock. Todas las declaradas son permisivas; no se ha leído el texto
   de cada una. Las dos sin campo son `wa-sqlite` (su fichero `LICENSE` es MIT) y
   `combine-errors`, que arrastra `tus-js-client`: su fichero `License.md` es MIT.

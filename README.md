@@ -12,7 +12,7 @@ red móvil, y eso es la restricción que manda sobre el diseño entero.
 Se usa en **https://asensio94.github.io/cuaderno-campo/**, instalada en el teléfono (ver
 [Dónde vive](#dónde-vive)).
 
-> **Estado: en desarrollo.** La versión publicada es la de uso local. La sincronización opcional entre aparatos está en una rama candidata, probada contra una pila local y sin desplegar.
+> **Estado: en desarrollo.** La versión publicada es la de uso local. La sincronización opcional entre aparatos está en una rama candidata, probada contra una pila local y en un navegador de escritorio; el proyecto gestionado solo tiene aplicada la primera de las tres migraciones, y no hay sesiones reales ni despliegue al público.
 
 ## Cómo funciona
 
@@ -58,11 +58,16 @@ datos trata en [docs/privacidad/datos.md](docs/privacidad/datos.md).
 
 ```bash
 npx supabase start     # la pila local, con Docker
-npm run prueba:sinc    # 36 pruebas con cuentas ficticias
+npm run prueba:sinc    # 55 pruebas con cuentas ficticias
 ```
 
-**No está desplegado.** Está probado contra la pila local; falta el proyecto gestionado, el
-ensayo en un navegador con dos direcciones y un teléfono.
+**No está desplegado al público.** Está probado contra la pila local y, en un navegador de
+escritorio, la actualización y la mudanza entre dos orígenes de desarrollo
+([ensayo](docs/ensayo-actualizacion.md)) y la accesibilidad
+([ensayo](docs/ensayo-accesibilidad.md)). Faltan las dos últimas migraciones en el proyecto
+gestionado (decisión de Pablo), las sesiones y la sincronización reales en él, la aplicación
+instalada con trabajador de servicio (*service worker*, el script que gestiona la caché y las
+actualizaciones) y probarlo en un teléfono real.
 
 ### Copia de seguridad y exportación
 

@@ -63,7 +63,7 @@ identificador. Los modelos, los mapas y las fichas no viajan en la copia: se vue
 - **Ensayado en navegador** (`docs/ensayo-actualizacion.md`): dos orígenes reales
   (`localhost` y `127.0.0.1`), con aviso, copia, restauración, comprobación 11/11 y la
   dirección antigua intacta.
-- **Sin ensayar**: un teléfono y dominios reales.
+- **Sin ensayar**: un teléfono físico, dos dominios HTTPS reales y la aplicación instalada con trabajador de servicio (*service worker*).
 
 ## Lo que falta decidir
 

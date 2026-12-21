@@ -1,6 +1,6 @@
 # Manual de recuperación si pierdes o se rompe el teléfono
 
-Esta guía explica paso a paso cómo recuperar tu cuaderno en un teléfono nuevo o en un ordenador, escrita sin tecnicismos y exactamente tal como funciona la aplicación en esta versión (`26f750d`).
+Esta guía explica paso a paso cómo recuperar tu cuaderno en un teléfono nuevo o en un ordenador, escrita sin tecnicismos y tal como funciona la aplicación en la rama `feat/sync-supabase` (revisada el 21-12-2026 tras los commits posteriores a `26f750d`). Todo lo descrito se ha comprobado con pruebas automáticas y en un navegador de escritorio con datos ficticios; **no se ha probado en un teléfono real ni con el proyecto gestionado en producción**.
 
 Antes de empezar, conviene aclarar dos siglas que verás aquí:
 
@@ -50,6 +50,8 @@ Para recuperarlo en el teléfono nuevo:
 3. Elige tu archivo `.zip` (por ejemplo desde Google Drive, la carpeta Descargas o un cable desde el ordenador).
 4. La aplicación comprobará cada apunte y la huella digital de cada foto y cada audio, adoptará ese cuaderno en el teléfono nuevo (con un nombre de aparato propio para no mezclarse con el antiguo) y lo abrirá listo para usar.
 
+> **Si la copia está dañada** (un fichero cortado, un apunte alterado): ya no bloquea toda la restauración. De cada aparato que aparece en la copia entra lo sano hasta el primer apunte dañado o el primer hueco, y la pantalla te dice qué aparato y qué apunte se quedó fuera. Si no hay nada que salvar, la aplicación da el error de siempre y no guarda nada.
+
 > **Qué recupera este método:**
 >
 > **Todo íntegro.** Recuperas tus observaciones, notas, salidas, audios originales, **fotos originales con sus metadatos EXIF intactos** y las **posiciones GPS exactas**, incluidas las de tus observaciones sensibles. Lo único que no viaja en el ZIP son los mapas sin conexión, los modelos de identificación y las fichas de especies, que se vuelven a meter aparte.
@@ -58,22 +60,18 @@ Para recuperarlo en el teléfono nuevo:
 
 ---
 
-## Escenario 3: Tienes AMBAS cosas (una copia ZIP y sincronización en la nube)
+## Escenario 3: Tienes AMBAS cosas (una copia ZIP y sincronización en la nube), en cualquier orden
 
 Es el caso habitual si guardaste un ZIP hace unas semanas pero después seguiste apuntando cosas en el teléfono (o desde el ordenador) y tenías la sincronización encendida.
 
-**ORDEN OBLIGATORIO: PRIMERO restaura la copia ZIP y DESPUÉS vincula la nube.**
+**El orden ya no importa.** Puedes restaurar la copia ZIP antes de vincular la nube o después de traer el cuaderno de la nube; el resultado es el mismo.
 
-Sigue exactamente este orden en el aparato nuevo:
+- **Primero la copia, luego la nube:** pulsa **Restaurar una copia** en la bienvenida; después, en **Cuenta y sincronización**, entra con tu correo (código de 8 cifras o enlace) y activa la sincronización de ese cuaderno. Bajan solo los apuntes posteriores.
+- **Primero la nube, luego la copia:** pulsa **Traerlo de la nube** y, ya con el cuaderno abierto, **Restaurar…** con tu `.zip`.
 
-1. **Paso 1 (sin entrar todavía en la nube):** En la pantalla de bienvenida, pulsa **Restaurar una copia** y selecciona tu archivo `.zip`. Así entran primero todas las fotos originales con sus datos EXIF y las coordenadas exactas de tus observaciones sensibles.
-2. **Paso 2 (ya con tu cuaderno abierto):** Ve a **Cuenta y sincronización** en el inicio, inicia sesión con tu correo (código de 8 cifras o enlace) y activa la sincronización de ese cuaderno. Como el identificador del cuaderno es el mismo que ya estaba en la nube, la aplicación bajará únicamente los apuntes posteriores que hubiera en el servidor sin estropear los originales exactos que ya metiste desde el ZIP.
+Qué ocurre en el segundo caso: los apuntes de tus observaciones sensibles que bajaron de la nube llegaron con la posición generalizada y sin EXIF, y en el `.zip` están con la posición exacta. La aplicación comprueba que el apunte de la copia es exactamente el original del que salió ese apunte redactado (reproduce byte a byte lo guardado) y lo coloca **encima**, sin borrar nada del registro y sin duplicar. Recuperas así las posiciones exactas y los EXIF de las fotos. Lo que el teléfono apuntó y nunca llegó a subir entra como nuevo y se sube en el siguiente ciclo. Si el `.zip` contiene un apunte con el mismo identificador pero distinto de lo que la nube pudo derivar de él, sigue siendo un conflicto y la restauración se detiene sin guardar nada (por seguridad, ante un archivo manipulado). El detalle técnico está en `docs/sincronizacion/diseno.md`, «Restaurar después de vincular».
 
-### ¿Por qué al revés NO funciona?
-
-Si en un teléfono nuevo **primero** bajas el cuaderno desde la nube (**Traerlo de la nube**) y **luego** intentas restaurar encima el archivo `.zip` antiguo, **la restauración se detiene sin guardar nada**.
-
-El motivo es que los apuntes de tus observaciones sensibles que bajaron de la nube llegaron con la posición generalizada, mientras que en el `.zip` están con la posición exacta. Para evitar que un archivo dañado o manipulado altere tus datos, la aplicación detecta que un mismo apunte tiene dos contenidos distintos y frena la restauración por seguridad.
+*Estado de la comprobación:* ejecutado con pruebas automáticas (`cliente/src/sinc/restaurar.test.ts`, sin servidor; `supabase/pruebas/recuperacion.test.ts`, contra la pila local). Sin probar en un teléfono real ni contra el proyecto gestionado.
 
 ---
 
@@ -91,6 +89,16 @@ Tanto después de restaurar una copia ZIP como tras una mudanza de dirección we
 5. Si te avisa de que **«A este aparato le falta parte de la copia: restaúrala otra vez»** (por ejemplo, si se cerró el navegador a mitad), vuelve a pulsar **Restaurar…** con el mismo archivo `.zip`. Restaurar es seguro y no duplica nada: solo añade lo que falte.
 
 ---
+
+## Si perdiste el teléfono: cierra su sesión
+
+Desde otro aparato, en **Cuenta y sincronización**, pulsa **Cerrar la sesión en los demás aparatos**. Con la migración `sesion_viva` aplicada, el aparato perdido se queda sin acceso a la base de datos y a los archivos en su siguiente petición; sin ella, puede seguir leyendo hasta una hora. **Importante:** esa migración solo está aplicada en la pila local; **todavía no lo está en el proyecto gestionado** (decisión de Pablo), así que allí rige el plazo de hasta una hora. Lo que el teléfono perdido ya había bajado sigue en él: cerrar la sesión no borra a distancia.
+
+## Otros avisos que verás
+
+- **Cuaderno compartido solo para ver (lectora):** la aplicación avisa de que lo que apuntes en ese aparato se queda en él y no sube a la nube (sí entra en tus copias ZIP).
+- **Una foto o un audio dañados en el aparato:** la aplicación comprueba la huella de cada medio; si no coincide con su nombre, lo trata como faltante (la copia lo cuenta como tal y no sube nada con una huella falsa). Volver a adjuntar el medio lo repara. Comprobado por lectura del código (`cliente/src/medios.ts`); sin prueba automática propia.
+- **Versión nueva de la aplicación:** ya no se impone. Si hay otra pestaña abierta, la versión nueva espera y el botón **Actualizar ahora** solo aparece en la pantalla de inicio, donde no hay nada a medio escribir. Ensayado en navegador de escritorio (`docs/ensayo-actualizacion.md`); no en un teléfono real.
 
 ## ¿Qué pasa si también has perdido el acceso a tu correo electrónico?
 
