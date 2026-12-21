@@ -11,6 +11,8 @@ import { useEffect, useRef, useState } from 'react';
 import { edadSegundos, reintentarGps } from './gps.ts';
 import { apilar, reservar } from './pila-hojas.ts';
 import type { EstadoGps } from './gps.ts';
+import { SENSIBILIDADES } from './campo.ts';
+import type { Sensibilidad } from './campo.ts';
 import { asegurarTaxones, buscarTaxones } from './taxones.ts';
 import type { Taxon } from './taxones.ts';
 
@@ -486,3 +488,68 @@ export function Petirrojo() {
     </svg>
   );
 }
+
+// --- Controles de formulario compartidos por la captura y el detalle ----------------------
+
+export const ETIQUETA: Record<Sensibilidad, string> = {
+  publico: 'Pública',
+  difuso_1km: 'Difusa 1 km',
+  difuso_10km: 'Difusa 10 km',
+  retenido: 'Retenida',
+};
+
+export function Contador({
+  valor,
+  cambiar,
+}: {
+  valor: number | null;
+  cambiar: (v: number | null) => void;
+}) {
+  const n = valor ?? 0;
+  return (
+    <div className="contador">
+      <button
+        type="button"
+        onClick={() => cambiar(n <= 1 ? null : n - 1)}
+        disabled={valor === null}
+        aria-label="Uno menos"
+      >
+        −
+      </button>
+      <input
+        inputMode="numeric"
+        pattern="[0-9]*"
+        value={valor === null ? '' : String(valor)}
+        placeholder="—"
+        onChange={(e) => {
+          const v = Number.parseInt(e.target.value, 10);
+          cambiar(Number.isInteger(v) && v > 0 ? v : null);
+        }}
+        aria-label="Cuántos"
+      />
+      <button type="button" onClick={() => cambiar(n + 1)} aria-label="Uno más">
+        +
+      </button>
+    </div>
+  );
+}
+
+export function Segmentos({ valor, cambiar }: { valor: Sensibilidad; cambiar: (v: Sensibilidad) => void }) {
+  return (
+    <div className="segmentos" role="radiogroup" aria-label="Posición pública">
+      {SENSIBILIDADES.map((s) => (
+        <button
+          key={s}
+          type="button"
+          role="radio"
+          aria-checked={valor === s}
+          className={valor === s ? 'activo' : undefined}
+          onClick={() => cambiar(s)}
+        >
+          {ETIQUETA[s]}
+        </button>
+      ))}
+    </div>
+  );
+}
+

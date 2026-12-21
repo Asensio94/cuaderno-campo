@@ -147,15 +147,28 @@ export async function cerrarSalida(salidaId: string, inicio: string): Promise<vo
 }
 
 export interface Anotacion {
+  /** El identificador de la observación, si quien llama ya lo tiene (el borrador lo lleva desde
+   * que se abre). Con él, guardar dos veces es guardar una: lo que ya esté en el registro no se
+   * repite, y lo que faltase —una foto que no llegó a apuntarse— se completa. */
+  readonly id?: string;
   readonly salidaId: string;
-  readonly posicion: Posicion;
+  /** Sin posición, la observación se guarda sin ella. Nunca se inventa una. */
+  readonly posicion?: Posicion;
   readonly observador: string;
+  /** Cuándo se empezó a apuntar. Sin él, ahora. */
+  readonly capturadoEn?: string;
   readonly comentario?: string;
   readonly cuantos?: number;
   /** Caracteres de campo por grupo (§15.20). Se limpian antes de emitir: ni vacíos ni claves
    * fuera del vocabulario. */
   readonly caracteres?: PropiedadesDinamicas;
   readonly foto?: Blob;
+  /** Varias fotos de lo mismo: el sombrero, el pie, las láminas y el entorno. */
+  readonly fotos?: readonly Blob[];
+  /** Lo que se cree que es, si se apuntó al capturar. Entra como hipótesis; solo una elección
+   * del árbol hecha por quien mira se acepta de una vez (restricción 3). */
+  readonly hipotesis?: Omit<Determinacion, 'ocurrenciaId'>;
+  readonly sensibilidad?: Sensibilidad;
   /** Grabación WAV de `audio.ts`, con su instante de inicio y los ajustes que aplicó el
    * navegador. */
   readonly sonido?: {
@@ -171,29 +184,60 @@ export interface Anotacion {
  * dice tener una foto que no está; si falla la emisión queda un blob huérfano en OPFS, que es
  * el fallo barato de los dos. */
 export async function anotar(a: Anotacion): Promise<string> {
-  const medio = a.foto ? await guardar(a.foto) : null;
-  const metadatos = a.foto ? await exif.leer(a.foto) : null;
+  const ocurrencia = a.id ?? nuevoId();
+  // Dos toques seguidos en «Guardar» son la misma llamada: la segunda espera a la primera.
+  const enCurso = guardando.get(ocurrencia);
+  if (enCurso) return enCurso;
+  const tarea = anotarUnaVez(ocurrencia, a).finally(() => guardando.delete(ocurrencia));
+  guardando.set(ocurrencia, tarea);
+  return tarea;
+}
+
+const guardando = new Map<string, Promise<string>>();
+
+async function anotarUnaVez(ocurrencia: string, a: Anotacion): Promise<string> {
+  const fotos = [...(a.foto ? [a.foto] : []), ...(a.fotos ?? [])];
+  const guardadas: { medio: Awaited<ReturnType<typeof guardar>>; metadatos: Awaited<ReturnType<typeof exif.leer>> }[] = [];
+  for (const f of fotos) guardadas.push({ medio: await guardar(f), metadatos: await exif.leer(f) });
   const sonido = a.sonido ? await guardar(a.sonido.blob) : null;
   const caracteres = limpiarCaracteres(a.caracteres);
-  const ocurrencia = nuevoId();
-  await emitir('ocurrencia.registrada', ocurrencia, {
-    'dwc:eventID': a.salidaId,
-    'dwc:recordedBy': a.observador,
-    'dwc:decimalLatitude': a.posicion.latitud,
-    'dwc:decimalLongitude': a.posicion.longitud,
-    'dwc:coordinateUncertaintyInMeters': a.posicion.precisionM,
-    ...(a.posicion.altitudM === undefined
-      ? {}
-      : { 'cdc:altitudGpsElipsoidal': a.posicion.altitudM }),
-    ...(a.posicion.altitudPrecisionM === undefined
-      ? {}
-      : { 'cdc:altitudGpsExactitud': a.posicion.altitudPrecisionM }),
-    ...(a.cuantos === undefined ? {} : { 'dwc:individualCount': a.cuantos }),
-    ...(a.comentario ? { 'dwc:occurrenceRemarks': a.comentario } : {}),
-    ...(caracteres ? { 'dwc:dynamicProperties': caracteres } : {}),
-    'cdc:capturadoEn': new Date().toISOString(),
-  });
-  if (medio) {
+
+  // Lo que ya esté apuntado de un intento anterior —la pantalla se apagó a medias, se tocó dos
+  // veces— no se repite: la ocurrencia se registra una vez y cada fichero se adjunta una vez.
+  const yaRegistrada = a.id ? (await almacen.fila('proy_ocurrencia', ocurrencia)) !== null : false;
+  const yaAdjuntos = new Set<string>();
+  if (yaRegistrada) {
+    for (const f of await almacen.filas('proy_medio')) {
+      if (f['dwc:occurrenceID'] === ocurrencia) yaAdjuntos.add(String(f['cdc:hashSha256']));
+    }
+  }
+
+  if (!yaRegistrada) {
+    await emitir('ocurrencia.registrada', ocurrencia, {
+      'dwc:eventID': a.salidaId,
+      'dwc:recordedBy': a.observador,
+      ...(a.posicion
+        ? {
+            'dwc:decimalLatitude': a.posicion.latitud,
+            'dwc:decimalLongitude': a.posicion.longitud,
+            'dwc:coordinateUncertaintyInMeters': a.posicion.precisionM,
+            ...(a.posicion.altitudM === undefined
+              ? {}
+              : { 'cdc:altitudGpsElipsoidal': a.posicion.altitudM }),
+            ...(a.posicion.altitudPrecisionM === undefined
+              ? {}
+              : { 'cdc:altitudGpsExactitud': a.posicion.altitudPrecisionM }),
+          }
+        : {}),
+      ...(a.cuantos === undefined ? {} : { 'dwc:individualCount': a.cuantos }),
+      ...(a.comentario ? { 'dwc:occurrenceRemarks': a.comentario } : {}),
+      ...(caracteres ? { 'dwc:dynamicProperties': caracteres } : {}),
+      'cdc:capturadoEn': a.capturadoEn ?? new Date().toISOString(),
+    });
+  }
+  for (const { medio, metadatos } of guardadas) {
+    if (yaAdjuntos.has(medio.hash)) continue;
+    yaAdjuntos.add(medio.hash);
     await emitir('medio.adjuntado', nuevoId(), {
       'dwc:occurrenceID': ocurrencia,
       'dc:type': 'StillImage',
@@ -207,7 +251,7 @@ export async function anotar(a: Anotacion): Promise<string> {
       ...(metadatos ? { 'cdc:exif': metadatos.campos } : {}),
     });
   }
-  if (sonido && a.sonido) {
+  if (sonido && a.sonido && !yaAdjuntos.has(sonido.hash)) {
     await emitir('medio.adjuntado', nuevoId(), {
       'dwc:occurrenceID': ocurrencia,
       'dc:type': 'Sound',
@@ -222,7 +266,67 @@ export async function anotar(a: Anotacion): Promise<string> {
       'cdc:exif': a.sonido.ajustes,
     });
   }
+  if (a.hipotesis) {
+    const yaPropuesta =
+      yaRegistrada &&
+      (await almacen.filas('proy_identificacion')).some((f) => f['dwc:occurrenceID'] === ocurrencia);
+    if (!yaPropuesta) await proponerIdentificacion(a.observador, { ...a.hipotesis, ocurrenciaId: ocurrencia });
+  }
+  if (a.sensibilidad && a.sensibilidad !== 'publico') {
+    const fila = await almacen.fila('proy_ocurrencia', ocurrencia);
+    if (fila?.['cdc:politicaSensibilidad'] !== a.sensibilidad) {
+      await fijarSensibilidad(ocurrencia, a.sensibilidad);
+    }
+  }
   return ocurrencia;
+}
+
+/** La salida a la que va lo que se apunte ahora: la abierta, y si no hay ninguna, una nueva sin
+ * más trámite. El lugar se puede poner después; lo que no se puede es volver a ver la seta. */
+export async function salidaParaApuntar(): Promise<string> {
+  const id = cuadernoId();
+  const abierta = (await almacen.filas('proy_salida')).find(
+    (f) => f['cdc:cuadernoID'] === id && !f['cdc:cerrada'],
+  );
+  return abierta ? String(abierta['dwc:eventID']) : iniciarSalida({});
+}
+
+/** Corregir el lugar o la fecha de una salida: otro suceso; lo anterior sigue en el registro. */
+export async function enmendarSalida(
+  salidaId: string,
+  parche: { localidad?: string; fecha?: string },
+): Promise<void> {
+  const carga: Record<string, unknown> = {};
+  if (parche.localidad !== undefined) carga['dwc:locality'] = parche.localidad || null;
+  if (parche.fecha !== undefined) carga['dwc:eventDate'] = parche.fecha;
+  if (Object.keys(carga).length === 0) return;
+  await emitir('salida.enmendada', salidaId, carga);
+}
+
+/** Poner, cambiar o quitar la posición de una observación. Entera o nada: una posición puesta a
+ * mano lleva la incertidumbre que quien la pone declara, no una inventada aquí. */
+export async function fijarPosicion(
+  ocurrenciaId: string,
+  posicion: { latitud: number; longitud: number; precisionM: number } | null,
+): Promise<void> {
+  await emitir('ocurrencia.enmendada', ocurrenciaId, {
+    'dwc:decimalLatitude': posicion?.latitud ?? null,
+    'dwc:decimalLongitude': posicion?.longitud ?? null,
+    'dwc:coordinateUncertaintyInMeters': posicion?.precisionM ?? null,
+    ...(posicion ? {} : { 'cdc:altitudGpsElipsoidal': null, 'cdc:altitudGpsExactitud': null }),
+  });
+}
+
+/** Corregir cuándo se vio, o pasar la observación a otra salida. */
+export async function recolocarOcurrencia(
+  ocurrenciaId: string,
+  parche: { capturadoEn?: string; salidaId?: string },
+): Promise<void> {
+  const carga: Record<string, unknown> = {};
+  if (parche.capturadoEn !== undefined) carga['cdc:capturadoEn'] = parche.capturadoEn;
+  if (parche.salidaId !== undefined) carga['dwc:eventID'] = parche.salidaId;
+  if (Object.keys(carga).length === 0) return;
+  await emitir('ocurrencia.enmendada', ocurrenciaId, carga);
 }
 
 /** Otra foto, u otro audio, para una observación que ya existe: la seta por arriba, por abajo y
@@ -375,6 +479,8 @@ export interface Determinacion {
   /** «cf.», «aff.»… */
   readonly calificador?: string;
   readonly observaciones?: string;
+  /** La guía o la clave consultada, con su página (`dwc:identificationReferences`). */
+  readonly referencia?: string;
   /** Proponer y aceptar de una vez, que es lo normal cuando el que identifica es el que mira. */
   readonly aceptar: boolean;
 }
@@ -403,6 +509,7 @@ export async function proponerIdentificacion(
       : {}),
     ...(d.calificador ? { 'dwc:identificationQualifier': d.calificador } : {}),
     ...(d.observaciones ? { 'dwc:identificationRemarks': d.observaciones } : {}),
+    ...(d.referencia ? { 'dwc:identificationReferences': d.referencia } : {}),
   });
   if (d.aceptar) await emitir('identificacion.aceptada', id, {});
   return id;
@@ -574,6 +681,7 @@ export interface Identificacion {
   readonly estado: EstadoIdentificacion;
   readonly calificador?: string;
   readonly observaciones?: string;
+  readonly referencia?: string;
 }
 
 export interface Medio {
@@ -585,9 +693,10 @@ export interface Medio {
 
 export interface Observacion {
   readonly id: string;
-  readonly latitud: number;
-  readonly longitud: number;
-  readonly precisionM: number;
+  /** Las tres o ninguna: una observación puede no tener posición. */
+  readonly latitud?: number;
+  readonly longitud?: number;
+  readonly precisionM?: number;
   readonly capturadoEn?: string;
   readonly comentario?: string;
   readonly cuantos?: number;
@@ -711,6 +820,7 @@ export async function estado(verSalida?: string): Promise<EstadoCampo> {
           'unverified') as EstadoIdentificacion,
         calificador: texto(f, 'dwc:identificationQualifier'),
         observaciones: texto(f, 'dwc:identificationRemarks'),
+        referencia: texto(f, 'dwc:identificationReferences'),
       }))
       .sort((a, b) => (a.fecha ?? '').localeCompare(b.fecha ?? ''));
 
@@ -721,9 +831,9 @@ export async function estado(verSalida?: string): Promise<EstadoCampo> {
       const identificaciones = identificacionesDe(ocurrenciaId);
       return {
         id: ocurrenciaId,
-        latitud: Number(f['dwc:decimalLatitude']),
-        longitud: Number(f['dwc:decimalLongitude']),
-        precisionM: Number(f['dwc:coordinateUncertaintyInMeters']),
+        latitud: numero(f, 'dwc:decimalLatitude'),
+        longitud: numero(f, 'dwc:decimalLongitude'),
+        precisionM: numero(f, 'dwc:coordinateUncertaintyInMeters'),
         capturadoEn: texto(f, 'cdc:capturadoEn'),
         comentario: texto(f, 'dwc:occurrenceRemarks'),
         cuantos: numero(f, 'dwc:individualCount'),
@@ -800,7 +910,11 @@ export async function lugares(): Promise<Lugar[]> {
   const lista: Lugar[] = [];
   for (const s of salidas) {
     const eventID = String(s['dwc:eventID']);
-    const suyas = ocurrencias.filter((o) => o['dwc:eventID'] === eventID);
+    // Solo las que tienen posición: una observación sin ella no dice dónde estuvo la salida, y
+    // contarla como (0, 0) la mandaría al golfo de Guinea.
+    const suyas = ocurrencias.filter(
+      (o) => o['dwc:eventID'] === eventID && typeof o['dwc:decimalLatitude'] === 'number',
+    );
     if (suyas.length === 0) continue;
     // Media aritmética de las coordenadas. Dentro de una salida a pie el error es de metros y
     // no cruza el antimeridiano; si algún día lo cruza, será el menor de los problemas.

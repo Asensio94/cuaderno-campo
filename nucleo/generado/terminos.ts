@@ -856,6 +856,15 @@ export const REGISTRO: Registro = {
           "requerido": false,
           "exportar": true,
           "derivado": false
+        },
+        {
+          "termino": "dwc:identificationReferences",
+          "columna": "identification_references",
+          "tipo": "texto",
+          "clave": false,
+          "requerido": false,
+          "exportar": true,
+          "derivado": false
         }
       ],
       "juntos": []
@@ -1549,6 +1558,8 @@ export interface FilaIdentification {
   identification_qualifier?: string | null;
   /** dwc:identificationRemarks */
   identification_remarks?: string | null;
+  /** dwc:identificationReferences — la guía o la clave que se consultó, con su página */
+  identification_references?: string | null;
 }
 
 export interface FilaMultimedia {

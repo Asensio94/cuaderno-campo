@@ -181,6 +181,7 @@ campos = [
   { termino = "dwc:identificationVerificationStatus", tipo = "texto", requerido = true, predeterminado = "unverified" },
   { termino = "dwc:identificationQualifier", tipo = "texto", nota = "cf., aff." },
   { termino = "dwc:identificationRemarks", tipo = "texto" },
+  { termino = "dwc:identificationReferences", tipo = "texto", nota = "la guía o la clave que se consultó, con su página" },
 ]
 
 

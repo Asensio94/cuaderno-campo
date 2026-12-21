@@ -213,6 +213,8 @@ class FilaIdentification(TypedDict):
     # dwc:identificationQualifier: cf., aff.
     identification_remarks: NotRequired[str | None]
     # dwc:identificationRemarks
+    identification_references: NotRequired[str | None]
+    # dwc:identificationReferences: la guía o la clave que se consultó, con su página
 
 
 class FilaMultimedia(TypedDict):
