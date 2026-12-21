@@ -15,7 +15,7 @@ const ROOT = path.resolve(import.meta.dirname, '..');
 const PROFILE_DIR = LAB + '/perfil';
 const SHOTS_DIR = LAB + '/capturas';
 const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
-const APP_URL = 'http://127.0.0.1:5181/cuaderno-campo/';
+const APP_URL = process.env.CDC_URL ?? 'http://127.0.0.1:5181/cuaderno-campo/';
 const CDP_PORT = 9642;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
