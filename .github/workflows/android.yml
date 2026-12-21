@@ -46,7 +46,10 @@ jobs:
       - name: Huella de la firma
         run: |
           APK=android/app/build/outputs/apk/release/app-release.apk
-          "$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs "$APK" | tee firma.txt
+          set -o pipefail
+          APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
+          "$APKSIGNER" verify --verbose --print-certs "$APK" | tee firma.txt
+          grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" firma.txt
           cp "$APK" cuaderno-campo.apk
       - uses: actions/upload-artifact@v4
         with:
