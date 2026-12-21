@@ -60,7 +60,10 @@ identificador. Los modelos, los mapas y las fichas no viajan en la copia: se vue
 - **Ensayado sin navegador** (`cliente/src/mudanza.test.ts`): dos almacenes que hacen de las dos
   direcciones. Mudanza completa, restauración doble, restauración a medias con un fichero roto,
   apuntes posteriores, copia con un fichero que ya faltaba.
-- **Sin ensayar**: dos orígenes reales en un navegador, y un teléfono. Ver el acta.
+- **Ensayado en navegador** (`docs/ensayo-actualizacion.md`): dos orígenes reales
+  (`localhost` y `127.0.0.1`), con aviso, copia, restauración, comprobación 11/11 y la
+  dirección antigua intacta.
+- **Sin ensayar**: un teléfono y dominios reales.
 
 ## Lo que falta decidir
 
